@@ -1,0 +1,188 @@
+'use client';
+
+import useSWR from 'swr';
+import { useMemo, useState } from 'react';
+import { PageShell } from '@/components/ui/PageShell';
+import { KpiCard } from '@/components/kpi/KpiCard';
+import { Grid, SectionTitle } from '@/components/ui/Section';
+import { ChartCard } from '@/components/charts/ChartCard';
+import { TrendLineChart } from '@/components/charts/TrendLineChart';
+import { CategoryBarChart } from '@/components/charts/CategoryBarChart';
+import { DonutChart } from '@/components/charts/DonutChart';
+import { FunnelChart } from '@/components/charts/FunnelChart';
+import { formatAEDCurrency, formatNumber, formatPct } from '@/lib/utils/format';
+import type { Ga4Bundle } from '@/lib/ga4/types';
+import { AlertCircle } from 'lucide-react';
+
+const fetcher = (u: string) => fetch(u).then((r) => r.json());
+
+function defaultRange() {
+  const end = new Date();
+  const start = new Date(end.getTime() - 29 * 86400000);
+  return {
+    startDate: start.toISOString().slice(0, 10),
+    endDate: end.toISOString().slice(0, 10),
+  };
+}
+
+export default function Ga4Page() {
+  const [range, setRange] = useState(defaultRange());
+  const [dimFilter, setDimFilter] = useState({
+    sourceMedium: '', campaign: '', device: '', landingPage: '', city: '', country: '',
+  });
+
+  const { data, isLoading } = useSWR<{ ok: boolean; data: Ga4Bundle }>(
+    `/api/ga4?startDate=${range.startDate}&endDate=${range.endDate}`,
+    fetcher,
+    { revalidateOnFocus: false }
+  );
+
+  // Client-side dimension filters (best-effort since GA4 returns aggregated rows per dimension)
+  const filterRows = useMemo(() => {
+    if (!data?.data) return null;
+    const apply = (rows: typeof data.data.sourceMedium, key: keyof typeof dimFilter) =>
+      dimFilter[key] ? rows.filter((r) => r.label.toLowerCase().includes(dimFilter[key].toLowerCase())) : rows;
+    return {
+      sourceMedium: apply(data.data.sourceMedium, 'sourceMedium'),
+      campaign:     apply(data.data.campaign,     'campaign'),
+      device:       apply(data.data.device,       'device'),
+      landingPage:  apply(data.data.landingPage,  'landingPage'),
+      city:         apply(data.data.city,         'city'),
+      country:      apply(data.data.country,      'country'),
+    };
+  }, [data, dimFilter]);
+
+  return (
+    <PageShell title="Website Analytics (GA4)" subtitle="Live GA4 metrics — or sample data if credentials are not yet set up.">
+      {data?.data?.source === 'mock' && (
+        <div className="mb-4 rounded-xl2 border border-warn-500/30 bg-warn-50 px-4 py-3 text-sm text-warn-700 flex gap-2">
+          <AlertCircle size={16} className="shrink-0 mt-0.5" />
+          <div>
+            <strong>Sample data</strong> — GA4 credentials are not configured. Add
+            <code className="mx-1 bg-white px-1.5 py-0.5 rounded text-[12px]">GA4_PROPERTY_ID</code> and
+            <code className="mx-1 bg-white px-1.5 py-0.5 rounded text-[12px]">GA4_SERVICE_ACCOUNT_JSON</code> to <code>.env.local</code> and
+            grant your service account viewer access to property <code>296096796</code> in GA4 → Admin → Property Access Management.
+          </div>
+        </div>
+      )}
+
+      {/* Filter bar */}
+      <div className="rounded-xl2 bg-white border border-ink-100 shadow-card px-4 py-3 mb-5 flex flex-wrap items-end gap-3">
+        <div>
+          <div className="text-[11px] font-medium text-ink-500 uppercase tracking-wider mb-1">From</div>
+          <input
+            type="date"
+            value={range.startDate}
+            onChange={(e) => setRange({ ...range, startDate: e.target.value })}
+            className="rounded-md border border-ink-200 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+          />
+        </div>
+        <div>
+          <div className="text-[11px] font-medium text-ink-500 uppercase tracking-wider mb-1">To</div>
+          <input
+            type="date"
+            value={range.endDate}
+            onChange={(e) => setRange({ ...range, endDate: e.target.value })}
+            className="rounded-md border border-ink-200 px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+          />
+        </div>
+        {(['sourceMedium','campaign','device','landingPage','city','country'] as const).map((k) => (
+          <div key={k}>
+            <div className="text-[11px] font-medium text-ink-500 uppercase tracking-wider mb-1">{k}</div>
+            <input
+              type="text"
+              placeholder="contains…"
+              value={dimFilter[k]}
+              onChange={(e) => setDimFilter({ ...dimFilter, [k]: e.target.value })}
+              className="rounded-md border border-ink-200 px-2 py-1.5 text-sm min-w-[140px] focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-500"
+            />
+          </div>
+        ))}
+      </div>
+
+      {isLoading && !data && <div className="text-ink-400">Loading GA4…</div>}
+      {data?.data && filterRows && (() => {
+        const k = data.data.kpis;
+        const d = data.data.deltas;
+        return (
+          <>
+            <Grid cols={5}>
+              <KpiCard label="Users"           value={formatNumber(k.users)} tone="accent" delta={d.users} deltaLabel="vs prev" />
+              <KpiCard label="New Users"       value={formatNumber(k.newUsers)} delta={d.newUsers} deltaLabel="vs prev" />
+              <KpiCard label="Returning Users" value={formatNumber(k.returningUsers)} delta={d.returningUsers} deltaLabel="vs prev" />
+              <KpiCard label="Sessions"        value={formatNumber(k.sessions)} delta={d.sessions} deltaLabel="vs prev" />
+              <KpiCard label="Engaged Sessions" value={formatNumber(k.engagedSessions)} delta={d.engagedSessions} deltaLabel="vs prev" />
+              <KpiCard label="Engagement Rate" value={formatPct(k.engagementRate)} tone={k.engagementRate >= 50 ? 'success' : 'warn'} delta={d.engagementRate} deltaLabel="vs prev" />
+              <KpiCard label="Bounce Rate"     value={formatPct(k.bounceRate)} tone={k.bounceRate <= 50 ? 'success' : 'danger'} delta={d.bounceRate} deltaLabel="vs prev" goodWhenPositive={false} />
+              <KpiCard label="Views"           value={formatNumber(k.views)} delta={d.views} deltaLabel="vs prev" />
+              <KpiCard label="Add to Cart"     value={formatNumber(k.addToCart)} delta={d.addToCart} deltaLabel="vs prev" />
+              <KpiCard label="Begin Checkout"  value={formatNumber(k.beginCheckout)} delta={d.beginCheckout} deltaLabel="vs prev" />
+              <KpiCard label="Purchases"       value={formatNumber(k.purchases)} tone="success" delta={d.purchases} deltaLabel="vs prev" />
+              <KpiCard label="GA4 Revenue"     value={formatAEDCurrency(k.purchaseRevenue)} tone="teal" delta={d.purchaseRevenue} deltaLabel="vs prev" hint="GA4 — separate from sheet" />
+              <KpiCard label="Conversion Rate" value={formatPct(k.conversionRate)} tone="success" delta={d.conversionRate} deltaLabel="vs prev" />
+            </Grid>
+
+            <SectionTitle>Trends</SectionTitle>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <ChartCard title="Users trend">
+                <TrendLineChart
+                  data={data.data.trend}
+                  xKey="date"
+                  series={[
+                    { key: 'users', label: 'Users', type: 'number' },
+                    { key: 'newUsers', label: 'New users', type: 'number' },
+                  ]}
+                />
+              </ChartCard>
+              <ChartCard title="Sessions trend">
+                <TrendLineChart
+                  data={data.data.trend}
+                  xKey="date"
+                  series={[{ key: 'sessions', label: 'Sessions', type: 'number' }]}
+                />
+              </ChartCard>
+            </div>
+
+            <SectionTitle>Acquisition</SectionTitle>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <ChartCard title="Source / Medium — revenue" height={340}>
+                <CategoryBarChart
+                  data={filterRows.sourceMedium.map((r) => ({ label: r.label, value: r.revenue }))}
+                />
+              </ChartCard>
+              <ChartCard title="Campaign — revenue" height={340}>
+                <CategoryBarChart
+                  data={filterRows.campaign.map((r) => ({ label: r.label, value: r.revenue }))}
+                />
+              </ChartCard>
+              <ChartCard title="Device performance" height={300}>
+                <DonutChart data={filterRows.device.map((r) => ({ label: r.label, value: r.sessions }))} type="number" />
+              </ChartCard>
+              <ChartCard title="Landing pages — users" height={340}>
+                <CategoryBarChart
+                  data={filterRows.landingPage.map((r) => ({ label: r.label, value: r.users }))}
+                  type="number"
+                />
+              </ChartCard>
+            </div>
+
+            <SectionTitle>Ecommerce funnel</SectionTitle>
+            <ChartCard title="Views → Purchase" height={320}>
+              <FunnelChart steps={data.data.funnel} />
+            </ChartCard>
+
+            <SectionTitle>Geography</SectionTitle>
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <ChartCard title="Top cities — users" height={320}>
+                <CategoryBarChart data={filterRows.city.map((r) => ({ label: r.label, value: r.users }))} type="number" />
+              </ChartCard>
+              <ChartCard title="Countries — users" height={320}>
+                <CategoryBarChart data={filterRows.country.map((r) => ({ label: r.label, value: r.users }))} type="number" />
+              </ChartCard>
+            </div>
+          </>
+        );
+      })()}
+    </PageShell>
+  );
+}

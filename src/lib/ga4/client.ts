@@ -1,0 +1,194 @@
+// =============================================
+// GA4 Data API client. Falls back to mock data if env is missing.
+// Computes prev-period deltas for every KPI card.
+// =============================================
+
+import { BetaAnalyticsDataClient } from '@google-analytics/data';
+import type {
+  Ga4Bundle,
+  Ga4Deltas,
+  Ga4Dimension,
+  Ga4FunnelStep,
+  Ga4Kpis,
+  Ga4TimePoint,
+} from './types';
+import { buildMockGa4, previousRange } from './mock';
+import { calculatePreviousPeriodGrowth } from '@/lib/utils/format';
+
+export interface Ga4Range { startDate: string; endDate: string }
+
+function isLiveConfigured(): boolean {
+  return Boolean(process.env.GA4_PROPERTY_ID && process.env.GA4_SERVICE_ACCOUNT_JSON);
+}
+
+function num(v: string | null | undefined): number {
+  if (!v) return 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function getClient(): BetaAnalyticsDataClient {
+  const credsRaw = process.env.GA4_SERVICE_ACCOUNT_JSON;
+  if (!credsRaw) throw new Error('GA4_SERVICE_ACCOUNT_JSON missing');
+  const credentials = JSON.parse(credsRaw);
+  return new BetaAnalyticsDataClient({ credentials });
+}
+
+function property(): string {
+  const id = process.env.GA4_PROPERTY_ID;
+  if (!id) throw new Error('GA4_PROPERTY_ID missing');
+  return `properties/${id.replace(/^properties\//, '')}`;
+}
+
+async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promise<Ga4Kpis> {
+  const [res] = await client.runReport({
+    property: property(),
+    dateRanges: [range],
+    metrics: [
+      { name: 'totalUsers' },
+      { name: 'newUsers' },
+      { name: 'sessions' },
+      { name: 'engagedSessions' },
+      { name: 'engagementRate' },
+      { name: 'bounceRate' },
+      { name: 'screenPageViews' },
+      { name: 'addToCarts' },
+      { name: 'checkouts' },
+      { name: 'purchaseRevenue' },
+      { name: 'ecommercePurchases' },
+    ],
+  });
+  const r = res.rows?.[0]?.metricValues ?? [];
+  const users = num(r[0]?.value);
+  const newUsers = num(r[1]?.value);
+  const sessions = num(r[2]?.value);
+  const engaged = num(r[3]?.value);
+  const purchases = num(r[10]?.value);
+  return {
+    users,
+    newUsers,
+    returningUsers: Math.max(0, users - newUsers),
+    sessions,
+    engagedSessions: engaged,
+    engagementRate: num(r[4]?.value) * 100,
+    bounceRate: num(r[5]?.value) * 100,
+    views: num(r[6]?.value),
+    addToCart: num(r[7]?.value),
+    beginCheckout: num(r[8]?.value),
+    purchaseRevenue: num(r[9]?.value),
+    purchases,
+    // Ecommerce conversion rate per GA4 docs = (transactions / sessions) × 100
+    conversionRate: sessions ? (purchases / sessions) * 100 : 0,
+  };
+}
+
+async function runTrend(client: BetaAnalyticsDataClient, range: Ga4Range): Promise<Ga4TimePoint[]> {
+  const [res] = await client.runReport({
+    property: property(),
+    dateRanges: [range],
+    dimensions: [{ name: 'date' }],
+    metrics: [{ name: 'totalUsers' }, { name: 'newUsers' }, { name: 'sessions' }],
+    orderBys: [{ dimension: { dimensionName: 'date' } }],
+  });
+  return (res.rows ?? []).map((row) => {
+    const raw = row.dimensionValues?.[0]?.value ?? '';
+    const date = raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4, 6)}-${raw.slice(6, 8)}` : raw;
+    return {
+      date,
+      users: num(row.metricValues?.[0]?.value),
+      newUsers: num(row.metricValues?.[1]?.value),
+      sessions: num(row.metricValues?.[2]?.value),
+    };
+  });
+}
+
+async function runDimension(client: BetaAnalyticsDataClient, range: Ga4Range, dimension: string, limit = 25): Promise<Ga4Dimension[]> {
+  const [res] = await client.runReport({
+    property: property(),
+    dateRanges: [range],
+    dimensions: [{ name: dimension }],
+    metrics: [
+      { name: 'totalUsers' },
+      { name: 'sessions' },
+      { name: 'purchaseRevenue' },
+      { name: 'ecommercePurchases' },
+    ],
+    orderBys: [{ metric: { metricName: 'totalUsers' }, desc: true }],
+    limit,
+  });
+  return (res.rows ?? []).map((row) => ({
+    label: row.dimensionValues?.[0]?.value || '(not set)',
+    users: num(row.metricValues?.[0]?.value),
+    sessions: num(row.metricValues?.[1]?.value),
+    revenue: num(row.metricValues?.[2]?.value),
+    purchases: num(row.metricValues?.[3]?.value),
+  }));
+}
+
+function computeDeltas(cur: Ga4Kpis, prev: Ga4Kpis): Ga4Deltas {
+  const d = (a: number, b: number) => calculatePreviousPeriodGrowth(a, b);
+  return {
+    users: d(cur.users, prev.users),
+    newUsers: d(cur.newUsers, prev.newUsers),
+    returningUsers: d(cur.returningUsers, prev.returningUsers),
+    sessions: d(cur.sessions, prev.sessions),
+    engagedSessions: d(cur.engagedSessions, prev.engagedSessions),
+    engagementRate: d(cur.engagementRate, prev.engagementRate),
+    bounceRate: d(cur.bounceRate, prev.bounceRate),
+    views: d(cur.views, prev.views),
+    addToCart: d(cur.addToCart, prev.addToCart),
+    beginCheckout: d(cur.beginCheckout, prev.beginCheckout),
+    purchases: d(cur.purchases, prev.purchases),
+    purchaseRevenue: d(cur.purchaseRevenue, prev.purchaseRevenue),
+    conversionRate: d(cur.conversionRate, prev.conversionRate),
+  };
+}
+
+export async function fetchGa4(range: Ga4Range): Promise<Ga4Bundle> {
+  if (!isLiveConfigured()) {
+    return buildMockGa4(range.startDate, range.endDate);
+  }
+  const client = getClient();
+  const pRange = previousRange(range.startDate, range.endDate);
+  try {
+    const [kpis, prevKpis, trend, sourceMedium, campaign, device, landingPage, city, country] = await Promise.all([
+      runKpis(client, range),
+      runKpis(client, pRange),
+      runTrend(client, range),
+      runDimension(client, range, 'sessionSourceMedium'),
+      runDimension(client, range, 'sessionCampaignName'),
+      runDimension(client, range, 'deviceCategory'),
+      runDimension(client, range, 'landingPage'),
+      runDimension(client, range, 'city'),
+      runDimension(client, range, 'country'),
+    ]);
+    const funnel: Ga4FunnelStep[] = [
+      { step: 'Views',         value: kpis.views },
+      { step: 'Add to Cart',   value: kpis.addToCart },
+      { step: 'Begin Checkout',value: kpis.beginCheckout },
+      { step: 'Purchases',     value: kpis.purchases },
+    ];
+    return {
+      source: 'live',
+      range,
+      previousRange: pRange,
+      kpis,
+      previousKpis: prevKpis,
+      deltas: computeDeltas(kpis, prevKpis),
+      trend,
+      sourceMedium,
+      campaign,
+      device,
+      landingPage,
+      city,
+      country,
+      funnel,
+      warnings: [],
+    };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    const mock = buildMockGa4(range.startDate, range.endDate);
+    mock.warnings.unshift(`GA4 live request failed: ${msg}. Showing sample data.`);
+    return mock;
+  }
+}
