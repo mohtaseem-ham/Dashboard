@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useState } from 'react';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -25,15 +26,28 @@ const nav = [
 
 export function Sidebar() {
   const pathname = usePathname();
+  const [logoOk, setLogoOk] = useState(true);
   return (
     <aside className="hidden lg:flex flex-col w-64 shrink-0 border-r border-ink-100 bg-white sticky top-0 h-screen">
-      <div className="px-6 py-5 border-b border-ink-100">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-md bg-teal-600 flex items-center justify-center text-white font-semibold text-sm">EX</div>
-          <div>
-            <div className="text-sm font-semibold text-ink-900 leading-tight">Executive</div>
-            <div className="text-[11px] uppercase tracking-[0.18em] text-teal-700">Dashboard</div>
-          </div>
+      <div className="px-5 py-4 border-b border-ink-100">
+        <div className="flex items-center gap-3">
+          {logoOk ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src="/logo.svg"
+              alt="Chattels & More"
+              className="h-10 w-auto object-contain max-w-[200px]"
+              onError={() => setLogoOk(false)}
+            />
+          ) : (
+            <>
+              <div className="w-9 h-9 rounded-md bg-teal-600 flex items-center justify-center text-white font-semibold text-sm">EX</div>
+              <div>
+                <div className="text-sm font-semibold text-ink-900 leading-tight">Executive</div>
+                <div className="text-[11px] uppercase tracking-[0.18em] text-teal-700">Dashboard</div>
+              </div>
+            </>
+          )}
         </div>
       </div>
       <nav className="px-3 py-4 flex-1 overflow-y-auto">
