@@ -28,8 +28,8 @@ export function DataTable<T>({ data, columns, pageSize = 10, emptyMessage = 'No 
     if (!sortKey) return data;
     const copy = [...data];
     copy.sort((a, b) => {
-      const av = a[sortKey];
-      const bv = b[sortKey];
+      const av = (a as Record<string, unknown>)[sortKey];
+      const bv = (b as Record<string, unknown>)[sortKey];
       if (typeof av === 'number' && typeof bv === 'number') return sortDir === 'asc' ? av - bv : bv - av;
       const as = String(av ?? '');
       const bs = String(bv ?? '');
