@@ -104,52 +104,18 @@ export default function ExecutiveSummaryPage() {
               const combinedGap      = combinedTarget - combinedAchieved;
               return (
                 <>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {/* Direct */}
-                    <div className="rounded-xl2 bg-white border border-ink-100 shadow-card p-5 flex flex-col items-center justify-center">
-                      <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Direct Sales Target</div>
-                      <GaugeChart percentage={targetKpis.achievedPct} centerSubtitle="achieved" />
-                      <div className="mt-3 grid grid-cols-2 gap-3 w-full">
-                        <div className="text-center">
-                          <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
-                          <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(targetKpis.totalTarget)}</div>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
-                          <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(targetKpis.totalAchieved)}</div>
-                        </div>
+                  {/* Combined gauge only — Direct + Chat individual gauges removed per request */}
+                  <div className="rounded-xl2 bg-white border-2 border-teal-500/40 shadow-card p-6 flex flex-col items-center justify-center max-w-md mx-auto">
+                    <div className="text-xs font-semibold text-teal-700 uppercase tracking-wider mb-3">Combined Target (Direct + Chat)</div>
+                    <GaugeChart percentage={combinedPct} centerSubtitle="achieved" size={200} />
+                    <div className="mt-4 grid grid-cols-2 gap-6 w-full">
+                      <div className="text-center">
+                        <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
+                        <div className="text-base font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(combinedTarget)}</div>
                       </div>
-                    </div>
-
-                    {/* Chat */}
-                    <div className="rounded-xl2 bg-white border border-ink-100 shadow-card p-5 flex flex-col items-center justify-center">
-                      <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Chat Sales Target</div>
-                      <GaugeChart percentage={chat.chatTargetAchievedPct} centerSubtitle="achieved" />
-                      <div className="mt-3 grid grid-cols-2 gap-3 w-full">
-                        <div className="text-center">
-                          <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
-                          <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(chat.chatTarget)}</div>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
-                          <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(chat.chatAchieved)}</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Combined */}
-                    <div className="rounded-xl2 bg-white border-2 border-teal-500/40 shadow-card p-5 flex flex-col items-center justify-center">
-                      <div className="text-xs font-semibold text-teal-700 uppercase tracking-wider mb-3">Combined Target (Direct + Chat)</div>
-                      <GaugeChart percentage={combinedPct} centerSubtitle="achieved" />
-                      <div className="mt-3 grid grid-cols-2 gap-3 w-full">
-                        <div className="text-center">
-                          <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
-                          <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(combinedTarget)}</div>
-                        </div>
-                        <div className="text-center">
-                          <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
-                          <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(combinedAchieved)}</div>
-                        </div>
+                      <div className="text-center">
+                        <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
+                        <div className="text-base font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(combinedAchieved)}</div>
                       </div>
                     </div>
                   </div>
