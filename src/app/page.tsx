@@ -97,48 +97,80 @@ export default function ExecutiveSummaryPage() {
 
             {/* ───── Target gauges ───── */}
             <SectionTitle>Target achievement {filters.month || filters.dateFrom ? '(selected period)' : '(year to date)'}</SectionTitle>
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <div className="rounded-xl2 bg-white border border-ink-100 shadow-card p-5 flex flex-col items-center justify-center">
-                <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Direct Sales Target</div>
-                <GaugeChart percentage={targetKpis.achievedPct} centerSubtitle="achieved" />
-                <div className="mt-3 grid grid-cols-2 gap-3 w-full">
-                  <div className="text-center">
-                    <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
-                    <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(targetKpis.totalTarget)}</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
-                    <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(targetKpis.totalAchieved)}</div>
-                  </div>
-                </div>
-              </div>
+            {(() => {
+              const combinedTarget   = targetKpis.totalTarget + chat.chatTarget;
+              const combinedAchieved = targetKpis.totalAchieved + chat.chatAchieved;
+              const combinedPct      = combinedTarget ? (combinedAchieved / combinedTarget) * 100 : 0;
+              const combinedGap      = combinedTarget - combinedAchieved;
+              return (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Direct */}
+                    <div className="rounded-xl2 bg-white border border-ink-100 shadow-card p-5 flex flex-col items-center justify-center">
+                      <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Direct Sales Target</div>
+                      <GaugeChart percentage={targetKpis.achievedPct} centerSubtitle="achieved" />
+                      <div className="mt-3 grid grid-cols-2 gap-3 w-full">
+                        <div className="text-center">
+                          <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
+                          <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(targetKpis.totalTarget)}</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
+                          <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(targetKpis.totalAchieved)}</div>
+                        </div>
+                      </div>
+                    </div>
 
-              <div className="rounded-xl2 bg-white border border-ink-100 shadow-card p-5 flex flex-col items-center justify-center">
-                <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Chat Sales Target</div>
-                <GaugeChart percentage={chat.chatTargetAchievedPct} centerSubtitle="achieved" />
-                <div className="mt-3 grid grid-cols-2 gap-3 w-full">
-                  <div className="text-center">
-                    <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
-                    <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(chat.chatTarget)}</div>
-                  </div>
-                  <div className="text-center">
-                    <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
-                    <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(chat.chatAchieved)}</div>
-                  </div>
-                </div>
-              </div>
+                    {/* Chat */}
+                    <div className="rounded-xl2 bg-white border border-ink-100 shadow-card p-5 flex flex-col items-center justify-center">
+                      <div className="text-xs font-semibold text-ink-500 uppercase tracking-wider mb-3">Chat Sales Target</div>
+                      <GaugeChart percentage={chat.chatTargetAchievedPct} centerSubtitle="achieved" />
+                      <div className="mt-3 grid grid-cols-2 gap-3 w-full">
+                        <div className="text-center">
+                          <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
+                          <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(chat.chatTarget)}</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
+                          <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(chat.chatAchieved)}</div>
+                        </div>
+                      </div>
+                    </div>
 
-              <div className="md:col-span-2 grid grid-cols-2 gap-4">
-                <KpiCard label="Direct Target"     value={formatAEDCurrency(targetKpis.totalTarget)} />
-                <KpiCard label="Direct Achieved"   value={formatAEDCurrency(targetKpis.totalAchieved)} tone="teal" />
-                <KpiCard label="Direct Achieved %" value={formatPct(targetKpis.achievedPct)} tone={targetKpis.achievedPct >= 100 ? 'success' : targetKpis.achievedPct >= 80 ? 'warn' : 'danger'} />
-                <KpiCard label="Direct Target Gap" value={formatAEDCurrency(targetKpis.gap)} tone={targetKpis.gap <= 0 ? 'success' : 'danger'} />
-                <KpiCard label="Chat Target"   value={formatAEDCurrency(chat.chatTarget)} />
-                <KpiCard label="Chat Achieved" value={formatAEDCurrency(chat.chatAchieved)} tone="teal" />
-                <KpiCard label="Chat Achieved %" value={formatPct(chat.chatTargetAchievedPct)} tone={chat.chatTargetAchievedPct >= 100 ? 'success' : chat.chatTargetAchievedPct >= 80 ? 'warn' : 'danger'} />
-                <KpiCard label="Chat Target Gap" value={formatAEDCurrency(chat.chatTargetGap)} tone={chat.chatTargetGap <= 0 ? 'success' : 'danger'} />
-              </div>
-            </div>
+                    {/* Combined */}
+                    <div className="rounded-xl2 bg-white border-2 border-teal-500/40 shadow-card p-5 flex flex-col items-center justify-center">
+                      <div className="text-xs font-semibold text-teal-700 uppercase tracking-wider mb-3">Combined Target (Direct + Chat)</div>
+                      <GaugeChart percentage={combinedPct} centerSubtitle="achieved" />
+                      <div className="mt-3 grid grid-cols-2 gap-3 w-full">
+                        <div className="text-center">
+                          <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
+                          <div className="text-sm font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(combinedTarget)}</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
+                          <div className="text-sm font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(combinedAchieved)}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-4">
+                    <KpiCard label="Direct Target"     value={formatAEDCurrency(targetKpis.totalTarget)} />
+                    <KpiCard label="Direct Achieved"   value={formatAEDCurrency(targetKpis.totalAchieved)} tone="teal" />
+                    <KpiCard label="Direct Achieved %" value={formatPct(targetKpis.achievedPct)} tone={targetKpis.achievedPct >= 100 ? 'success' : targetKpis.achievedPct >= 80 ? 'warn' : 'danger'} />
+                    <KpiCard label="Direct Target Gap" value={formatAEDCurrency(targetKpis.gap)} tone={targetKpis.gap <= 0 ? 'success' : 'danger'} />
+                    <KpiCard label="Chat Target"       value={formatAEDCurrency(chat.chatTarget)} />
+                    <KpiCard label="Chat Achieved"     value={formatAEDCurrency(chat.chatAchieved)} tone="teal" />
+                    <KpiCard label="Chat Achieved %"   value={formatPct(chat.chatTargetAchievedPct)} tone={chat.chatTargetAchievedPct >= 100 ? 'success' : chat.chatTargetAchievedPct >= 80 ? 'warn' : 'danger'} />
+                    <KpiCard label="Chat Target Gap"   value={formatAEDCurrency(chat.chatTargetGap)} tone={chat.chatTargetGap <= 0 ? 'success' : 'danger'} />
+                    <KpiCard label="Combined Target"     value={formatAEDCurrency(combinedTarget)} />
+                    <KpiCard label="Combined Achieved"   value={formatAEDCurrency(combinedAchieved)} tone="teal" />
+                    <KpiCard label="Combined Achieved %" value={formatPct(combinedPct)} tone={combinedPct >= 100 ? 'success' : combinedPct >= 80 ? 'warn' : 'danger'} />
+                    <KpiCard label="Combined Target Gap" value={formatAEDCurrency(combinedGap)} tone={combinedGap <= 0 ? 'success' : 'danger'} />
+                  </div>
+                </>
+              );
+            })()}
 
             {/* ───── Customer & chat KPIs (sheet-derived only) ───── */}
             <SectionTitle>Customer & chat (selected period)</SectionTitle>
