@@ -117,14 +117,80 @@ export function ExportMenu() {
         img.onerror = () => reject(new Error('Failed to load snapshot image'));
       });
       const { default: jsPDF } = await import('jspdf');
-      const isLandscape = img.width > img.height;
+
+      // ── A4 landscape with comfortable margins ──
+      const pageWidth = 297;   // mm
+      const pageHeight = 210;  // mm
+      const marginX = 10;
+      const marginY = 10;
+      const footerH = 6;
+      const usableWidth = pageWidth - marginX * 2;
+      const usableHeight = pageHeight - marginY * 2 - footerH;
+
+      // Scale: fit image width to usable width
+      const mmPerPx = usableWidth / img.width;
+      const pageCount = Math.max(1, Math.ceil((img.height * mmPerPx) / usableHeight));
+      const pxPerPage = usableHeight / mmPerPx; // image pixels per page
+
       const pdf = new jsPDF({
-        orientation: isLandscape ? 'landscape' : 'portrait',
-        unit: 'px',
-        format: [img.width, img.height],
+        orientation: 'landscape',
+        unit: 'mm',
+        format: 'a4',
         compress: true,
       });
-      pdf.addImage(dataUrl, 'PNG', 0, 0, img.width, img.height);
+
+      // Source canvas — drawn once, sliced into pages
+      const sourceCanvas = document.createElement('canvas');
+      sourceCanvas.width = img.width;
+      sourceCanvas.height = img.height;
+      const ctx = sourceCanvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas 2D context unavailable');
+      ctx.drawImage(img, 0, 0);
+
+      const generatedAt = new Date().toLocaleString();
+      const pageLabel = (window.location.pathname.replace(/\//g, '').toUpperCase()) || 'EXECUTIVE SUMMARY';
+
+      for (let p = 0; p < pageCount; p++) {
+        if (p > 0) pdf.addPage();
+
+        const sliceY = p * pxPerPage;
+        const sliceH = Math.min(pxPerPage, img.height - sliceY);
+
+        // Slice this page's portion
+        const sliceCanvas = document.createElement('canvas');
+        sliceCanvas.width = img.width;
+        sliceCanvas.height = sliceH;
+        const sliceCtx = sliceCanvas.getContext('2d');
+        if (!sliceCtx) throw new Error('Slice canvas context unavailable');
+        sliceCtx.drawImage(sourceCanvas, 0, sliceY, img.width, sliceH, 0, 0, img.width, sliceH);
+
+        const sliceDataUrl = sliceCanvas.toDataURL('image/png');
+        const sliceHeightMm = sliceH * mmPerPx;
+
+        pdf.addImage(sliceDataUrl, 'PNG', marginX, marginY, usableWidth, sliceHeightMm, undefined, 'FAST');
+
+        // Footer
+        pdf.setFontSize(8);
+        pdf.setTextColor(140);
+        pdf.text(
+          pageLabel || 'Dashboard',
+          marginX,
+          pageHeight - 4,
+        );
+        pdf.text(
+          `Page ${p + 1} of ${pageCount}`,
+          pageWidth / 2,
+          pageHeight - 4,
+          { align: 'center' }
+        );
+        pdf.text(
+          `Generated ${generatedAt}`,
+          pageWidth - marginX,
+          pageHeight - 4,
+          { align: 'right' }
+        );
+      }
+
       pdf.save(defaultName('pdf'));
     } catch (e) {
       const msg = describeError(e);
