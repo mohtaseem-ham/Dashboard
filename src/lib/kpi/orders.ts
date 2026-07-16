@@ -18,7 +18,7 @@ export interface OrderKpis {
   cancelledSales: number;    // sum of Total Sales for cancelled orders
   totalOrders: number;       // distinct, incl. cancellations
   totalCustomers: number;
-  aov: number;               // Net Sales / Net Orders (excl. cancellations)
+  aov: number;               // Net Sales / Total Orders
   refundPct: number;
 }
 
@@ -44,7 +44,7 @@ export function calcOrderKpis(orders: OrderRow[]): OrderKpis {
     cancelledSales,
     totalOrders,
     totalCustomers,
-    aov: safeDivide(netSales, netOrders),
+    aov: safeDivide(netSales, totalOrders),
     refundPct: calculatePercentage(totalRefunds, totalSales),
   };
 }

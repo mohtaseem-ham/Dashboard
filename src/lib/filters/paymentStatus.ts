@@ -10,7 +10,10 @@ import type { OrderRow, OrderItemRow } from '@/lib/sheets/types';
 
 const PAYMENT_FAILED_RE = /\bpayment[\s_-]*failed\b/i;
 
-const CANCEL_RE = /\b(cancel(?:ed|led)?|closed|rejected)\b/i;
+// "closed" in Magento means a credit memo was raised (refund processed), not an
+// outright cancellation — exclude it so only explicitly cancelled/rejected orders
+// are counted as cancellations.
+const CANCEL_RE = /\b(cancel(?:ed|led)?|rejected)\b/i;
 
 export function isPaymentFailedOrder(o: Pick<OrderRow, 'orderFulfillment'>): boolean {
   return PAYMENT_FAILED_RE.test(o.orderFulfillment || '');

@@ -77,10 +77,10 @@ export default function ExecutiveSummaryPage() {
             {/* ───── Direct Sales KPIs ───── */}
             <SectionTitle>Direct sales performance</SectionTitle>
             <Grid cols={4}>
-              <KpiCard label="Total Sales"  hint="Incl. cancellations · excl. payment-failed" value={formatAEDCurrency(k.totalSales)} tone="teal" delta={dSales}  deltaLabel="vs prev" />
-              <KpiCard label="Net Sales"    hint="Total − Cancelled" value={formatAEDCurrency(k.netSales)} delta={dNet} deltaLabel="vs prev" />
+              <KpiCard label="Total Sales"  hint="Excl. cancelled & payment-failed" value={formatAEDCurrency(k.netSales)} tone="teal" delta={dNet}  deltaLabel="vs prev" />
+              <KpiCard label="Gross Sales"  hint="Before cancellation deduction" value={formatAEDCurrency(k.totalSales)} delta={dSales} deltaLabel="vs prev" />
               <KpiCard label="Total Orders" hint="Distinct, incl. cancellations" value={formatNumber(k.totalOrders)} delta={dOrders} deltaLabel="vs prev" />
-              <KpiCard label="Average Order Value" hint="Net Sales / Net Orders" value={formatAEDCurrency(k.aov)} delta={dAov} deltaLabel="vs prev" />
+              <KpiCard label="Average Order Value" hint="Net Sales / Total Orders" value={formatAEDCurrency(k.aov)} delta={dAov} deltaLabel="vs prev" />
               <KpiCard label="UPT" hint="Units per transaction — direct sales" value={formatNumber(upt, { decimals: 2 })} tone="teal" />
               <KpiCard label="Quantity Sold" hint="From Order Details Dump" value={formatNumber(prod.totalQuantity)} />
               <KpiCard label="Cancelled Orders" value={formatNumber(k.cancelledOrders)} tone="danger" goodWhenPositive={false} />
