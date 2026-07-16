@@ -19,8 +19,11 @@ export function isPaymentFailedOrder(o: Pick<OrderRow, 'orderFulfillment'>): boo
   return PAYMENT_FAILED_RE.test(o.orderFulfillment || '');
 }
 
-export function isCancelledOrder(o: Pick<OrderRow, 'orderFulfillment' | 'deliveryStatus'>): boolean {
-  return CANCEL_RE.test(o.orderFulfillment || '') || CANCEL_RE.test(o.deliveryStatus || '');
+export function isCancelledOrder(o: Pick<OrderRow, 'orderFulfillment'>): boolean {
+  // Only the Order Fulfillment column decides cancellation. Delivery Status can
+  // mention "cancel" (e.g. delivery-slot cancellation) on orders that are still
+  // Accepted, so it must not be treated as an order-level cancellation signal.
+  return CANCEL_RE.test(o.orderFulfillment || '');
 }
 
 export function excludePaymentFailedOrders(orders: OrderRow[]): OrderRow[] {
