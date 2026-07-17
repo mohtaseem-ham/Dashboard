@@ -11,6 +11,7 @@ import {
   MessageCircle,
   BarChart3,
   Truck,
+  Trophy,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -20,6 +21,7 @@ const nav = [
   { href: '/products',   label: 'Products & Categories', icon: Package },
   { href: '/targets',    label: 'Targets vs Achieved',   icon: Target },
   { href: '/chat',       label: 'Chat Sales & Leads',    icon: MessageCircle },
+  { href: '/recap',      label: 'Quarterly Recap',       icon: Trophy },
   { href: '/ga4',        label: 'Website Analytics',     icon: BarChart3 },
   { href: '/operations', label: 'Operations',            icon: Truck },
 ];
