@@ -91,6 +91,35 @@ export async function GET(req: Request) {
       })(),
     };
 
+    // ── Order Items (Order Details Dump) audit ──
+    const itemsRaw = bundle.orderItems;
+    const itemsInRange = itemsRaw.filter((i) => inRange(i.purchaseDate));
+    const itemsMonthKeys = Array.from(new Set(
+      itemsRaw.map((i) => i.purchaseDate ? i.purchaseDate.toISOString().slice(0, 7) : '')
+        .filter(Boolean)
+    )).sort();
+    const itemsAudit = {
+      totals: {
+        rowsFetched: itemsRaw.length,
+        rowsWithDate: itemsRaw.filter((i) => i.purchaseDate != null).length,
+        rowsWithoutDate: itemsRaw.filter((i) => i.purchaseDate == null).length,
+      },
+      inWindow: {
+        rowCount: itemsInRange.length,
+        totalQuantity: itemsInRange.reduce((s, i) => s + (i.quantity || 0), 0),
+        totalAmount: itemsInRange.reduce((s, i) => s + (i.amount || 0), 0),
+      },
+      monthKeysPresent: itemsMonthKeys,
+      first10Raw: itemsRaw.slice(0, 10).map((i) => ({
+        orderNumber: i.orderNumber, sku: i.sku, productName: i.productName,
+        quantity: i.quantity, amount: i.amount, date: i.purchaseDate,
+      })),
+      last10Raw: itemsRaw.slice(-10).map((i) => ({
+        orderNumber: i.orderNumber, sku: i.sku, productName: i.productName,
+        quantity: i.quantity, amount: i.amount, date: i.purchaseDate,
+      })),
+    };
+
     // ── Chat audit ──
     const chatSalesRaw = bundle.chatSales;
     const chatSalesInWindow = chatSalesRaw.filter((r) => {
@@ -133,7 +162,7 @@ export async function GET(req: Request) {
       },
     };
 
-    return NextResponse.json({ ok: true, data: { ordersAudit, chatAudit, warnings: bundle.warnings } }, {
+    return NextResponse.json({ ok: true, data: { ordersAudit, itemsAudit, chatAudit, warnings: bundle.warnings } }, {
       headers: { 'Cache-Control': 'no-store' },
     });
   } catch (e) {

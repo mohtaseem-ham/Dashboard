@@ -24,6 +24,14 @@ interface OrdersAudit {
   perDay: Array<{ date: string; count: number; sales: number }>;
 }
 
+interface ItemsAudit {
+  totals: { rowsFetched: number; rowsWithDate: number; rowsWithoutDate: number };
+  inWindow: { rowCount: number; totalQuantity: number; totalAmount: number };
+  monthKeysPresent: string[];
+  first10Raw: Array<{ orderNumber: string; sku: string; productName: string; quantity: number; amount: number; date: Date | null }>;
+  last10Raw: Array<{ orderNumber: string; sku: string; productName: string; quantity: number; amount: number; date: Date | null }>;
+}
+
 interface ChatAudit {
   chatSale: {
     rowsFetched: number; rowsWithDate: number; rowsWithoutDate: number;
@@ -40,7 +48,7 @@ export default function DebugPage() {
   const [from, setFrom] = useState('2026-05-01');
   const [to, setTo] = useState('2026-05-31');
   const qs = `from=${from}&to=${to}`;
-  const { data, isLoading } = useSWR<{ ok: boolean; data: { ordersAudit: OrdersAudit; chatAudit: ChatAudit; warnings: string[] } }>(
+  const { data, isLoading } = useSWR<{ ok: boolean; data: { ordersAudit: OrdersAudit; itemsAudit: ItemsAudit; chatAudit: ChatAudit; warnings: string[] } }>(
     `/api/debug?${qs}`,
     fetcher,
     { revalidateOnFocus: false }
@@ -119,6 +127,30 @@ export default function DebugPage() {
                 <Table rows={data.data.ordersAudit.rowsMissingDateExamples} cols={['orderNumber', 'total']} />
               </details>
             )}
+          </section>
+
+          {/* ───── Order Items audit ───── */}
+          <section className="mb-8 bg-white rounded-xl2 shadow-card border border-ink-100 p-5">
+            <h2 className="text-sm font-semibold text-ink-900 uppercase tracking-wider mb-4">Order Items (Order Details Dump)</h2>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
+              <Stat label="Rows fetched" value={formatNumber(data.data.itemsAudit.totals.rowsFetched)} />
+              <Stat label="Rows with a parseable date" value={formatNumber(data.data.itemsAudit.totals.rowsWithDate)} />
+              <Stat label="Rows missing a date" value={formatNumber(data.data.itemsAudit.totals.rowsWithoutDate)} tone="warn" />
+              <Stat label="Rows in window" value={formatNumber(data.data.itemsAudit.inWindow.rowCount)} tone={data.data.itemsAudit.inWindow.rowCount > 0 ? 'ok' : 'danger'} />
+              <Stat label="Quantity Sold (window)" value={formatNumber(data.data.itemsAudit.inWindow.totalQuantity)} tone={data.data.itemsAudit.inWindow.totalQuantity > 0 ? 'ok' : 'danger'} />
+              <Stat label="Item Amount (window)" value={formatAEDCurrency(data.data.itemsAudit.inWindow.totalAmount)} />
+            </div>
+            <div className="text-xs text-ink-600 mb-3">
+              Months present in the Dump sheet: <span className="font-semibold">{data.data.itemsAudit.monthKeysPresent.join(', ') || 'None'}</span>
+            </div>
+            <details>
+              <summary className="cursor-pointer text-sm font-medium text-ink-700">First 10 rows</summary>
+              <Table rows={data.data.itemsAudit.first10Raw} cols={['orderNumber','sku','productName','quantity','amount','date']} />
+            </details>
+            <details className="mt-3">
+              <summary className="cursor-pointer text-sm font-medium text-ink-700">Last 10 rows</summary>
+              <Table rows={data.data.itemsAudit.last10Raw} cols={['orderNumber','sku','productName','quantity','amount','date']} />
+            </details>
           </section>
 
           {/* ───── Chat audit ───── */}
