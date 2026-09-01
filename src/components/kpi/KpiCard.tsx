@@ -77,11 +77,11 @@ export function DeltaPill({ value, suffix = '%', goodWhenPositive = true }: { va
   );
 }
 
-/** Dynamic precision: tiny changes keep two decimals so 0.4% doesn't look like 0.0%. */
+/** Dynamic precision: always show at least 1 decimal so 77.4% doesn't collapse to 77%. */
 function formatDelta(v: number): string {
   const abs = Math.abs(v);
-  if (abs >= 10) return abs.toFixed(0);   // 12% not 12.0%
-  if (abs >= 1)  return abs.toFixed(1);   // 3.4%
+  if (abs >= 100) return abs.toFixed(0);  // 342% not 342.0%
+  if (abs >= 1)   return abs.toFixed(1);  // 77.4%, 3.4%
   return abs.toFixed(2);                  // 0.16%
 }
 
