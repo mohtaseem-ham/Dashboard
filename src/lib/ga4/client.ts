@@ -4,6 +4,7 @@
 // =============================================
 
 import { BetaAnalyticsDataClient } from '@google-analytics/data';
+import { google } from 'googleapis';
 import type {
   Ga4Bundle,
   Ga4Deltas,
@@ -17,8 +18,21 @@ import { calculatePreviousPeriodGrowth } from '@/lib/utils/format';
 
 export interface Ga4Range { startDate: string; endDate: string }
 
+/**
+ * Two supported auth modes:
+ *  1. Service account (GA4 admin adds the service email as Viewer)
+ *  2. OAuth 2.0 with a personal refresh token (user has Viewer access themselves)
+ *     — pick this when the GA4 admin refuses to add a service account.
+ */
 function isLiveConfigured(): boolean {
-  return Boolean(process.env.GA4_PROPERTY_ID && process.env.GA4_SERVICE_ACCOUNT_JSON);
+  if (!process.env.GA4_PROPERTY_ID) return false;
+  if (process.env.GA4_SERVICE_ACCOUNT_JSON) return true;
+  if (
+    process.env.GA4_OAUTH_CLIENT_ID &&
+    process.env.GA4_OAUTH_CLIENT_SECRET &&
+    process.env.GA4_OAUTH_REFRESH_TOKEN
+  ) return true;
+  return false;
 }
 
 function num(v: string | null | undefined): number {
@@ -28,8 +42,19 @@ function num(v: string | null | undefined): number {
 }
 
 function getClient(): BetaAnalyticsDataClient {
+  // Prefer OAuth if all three OAuth env vars are present — this is the path for
+  // users who can't get a service account added to GA4 by their admin.
+  const oauthClientId     = process.env.GA4_OAUTH_CLIENT_ID;
+  const oauthClientSecret = process.env.GA4_OAUTH_CLIENT_SECRET;
+  const oauthRefreshToken = process.env.GA4_OAUTH_REFRESH_TOKEN;
+  if (oauthClientId && oauthClientSecret && oauthRefreshToken) {
+    const oauth2Client = new google.auth.OAuth2(oauthClientId, oauthClientSecret);
+    oauth2Client.setCredentials({ refresh_token: oauthRefreshToken });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return new BetaAnalyticsDataClient({ authClient: oauth2Client as any });
+  }
   const credsRaw = process.env.GA4_SERVICE_ACCOUNT_JSON;
-  if (!credsRaw) throw new Error('GA4_SERVICE_ACCOUNT_JSON missing');
+  if (!credsRaw) throw new Error('No GA4 credentials configured (need either GA4_SERVICE_ACCOUNT_JSON or GA4_OAUTH_* set)');
   const credentials = JSON.parse(credsRaw);
   return new BetaAnalyticsDataClient({ credentials });
 }
