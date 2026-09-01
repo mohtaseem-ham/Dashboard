@@ -86,41 +86,52 @@ function property(): string {
 }
 
 async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promise<Ga4Kpis> {
-  const [res] = await client.runReport({
-    property: property(),
-    dateRanges: [range],
-    metrics: [
-      { name: 'totalUsers' },
-      { name: 'newUsers' },
-      { name: 'sessions' },
-      { name: 'engagedSessions' },
-      { name: 'engagementRate' },
-      { name: 'bounceRate' },
-      { name: 'screenPageViews' },
-      { name: 'addToCarts' },
-      { name: 'checkouts' },
-      { name: 'purchaseRevenue' },
-      { name: 'ecommercePurchases' },
-    ],
-  });
-  const r = res.rows?.[0]?.metricValues ?? [];
-  const users = num(r[0]?.value);
-  const newUsers = num(r[1]?.value);
-  const sessions = num(r[2]?.value);
-  const engaged = num(r[3]?.value);
-  const purchases = num(r[10]?.value);
+  // GA4 API caps metrics at 10 per runReport call — split into two requests
+  // (traffic + ecommerce) and merge the single-row results.
+  const [trafficRes, ecomRes] = await Promise.all([
+    client.runReport({
+      property: property(),
+      dateRanges: [range],
+      metrics: [
+        { name: 'totalUsers' },
+        { name: 'newUsers' },
+        { name: 'sessions' },
+        { name: 'engagedSessions' },
+        { name: 'engagementRate' },
+        { name: 'bounceRate' },
+        { name: 'screenPageViews' },
+      ],
+    }),
+    client.runReport({
+      property: property(),
+      dateRanges: [range],
+      metrics: [
+        { name: 'addToCarts' },
+        { name: 'checkouts' },
+        { name: 'purchaseRevenue' },
+        { name: 'ecommercePurchases' },
+      ],
+    }),
+  ]);
+  const t = trafficRes[0].rows?.[0]?.metricValues ?? [];
+  const e = ecomRes[0].rows?.[0]?.metricValues ?? [];
+  const users     = num(t[0]?.value);
+  const newUsers  = num(t[1]?.value);
+  const sessions  = num(t[2]?.value);
+  const engaged   = num(t[3]?.value);
+  const purchases = num(e[3]?.value);
   return {
     users,
     newUsers,
     returningUsers: Math.max(0, users - newUsers),
     sessions,
     engagedSessions: engaged,
-    engagementRate: num(r[4]?.value) * 100,
-    bounceRate: num(r[5]?.value) * 100,
-    views: num(r[6]?.value),
-    addToCart: num(r[7]?.value),
-    beginCheckout: num(r[8]?.value),
-    purchaseRevenue: num(r[9]?.value),
+    engagementRate: num(t[4]?.value) * 100,
+    bounceRate: num(t[5]?.value) * 100,
+    views: num(t[6]?.value),
+    addToCart: num(e[0]?.value),
+    beginCheckout: num(e[1]?.value),
+    purchaseRevenue: num(e[2]?.value),
     purchases,
     // Ecommerce conversion rate per GA4 docs = (transactions / sessions) × 100
     conversionRate: sessions ? (purchases / sessions) * 100 : 0,
