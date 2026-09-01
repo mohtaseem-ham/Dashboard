@@ -10,9 +10,17 @@ import { TrendLineChart } from '@/components/charts/TrendLineChart';
 import { CategoryBarChart } from '@/components/charts/CategoryBarChart';
 import { DonutChart } from '@/components/charts/DonutChart';
 import { FunnelChart } from '@/components/charts/FunnelChart';
-import { formatAEDCurrency, formatNumber, formatPct } from '@/lib/utils/format';
+import {
+  formatAEDCurrency,
+  formatNumber,
+  formatPct,
+  calculatePreviousPeriodGrowth,
+} from '@/lib/utils/format';
 import type { Ga4Bundle } from '@/lib/ga4/types';
 import { AlertCircle } from 'lucide-react';
+import { useSheetData } from '@/components/filters/DataContext';
+import { excludePaymentFailedOrders } from '@/lib/filters/paymentStatus';
+import { calcOrderKpis } from '@/lib/kpi/orders';
 
 const fetcher = (u: string) => fetch(u).then((r) => r.json());
 
@@ -36,6 +44,40 @@ export default function Ga4Page() {
     fetcher,
     { revalidateOnFocus: false }
   );
+
+  // ── Sheet-derived KPIs (override GA4 purchases / revenue / conversion) ────
+  // Purchases + Revenue are more accurate from the Order DetailsV2 sheet
+  // than from GA4 (which under-counts due to tracking/attribution gaps).
+  // Conversion Rate becomes sheet-orders / GA4-sessions × 100.
+  const { data: sheetData } = useSheetData();
+  const sheetKpis = useMemo(() => {
+    if (!sheetData || !data?.data) return null;
+    const clean = excludePaymentFailedOrders(sheetData.orders);
+    const from = new Date(range.startDate + 'T00:00:00Z');
+    const to   = new Date(range.endDate   + 'T23:59:59Z');
+    const cur  = clean.filter((o) => o.purchaseDate && o.purchaseDate >= from && o.purchaseDate <= to);
+    const p    = data.data.previousRange;
+    const pFrom = new Date(p.startDate + 'T00:00:00Z');
+    const pTo   = new Date(p.endDate   + 'T23:59:59Z');
+    const prev  = clean.filter((o) => o.purchaseDate && o.purchaseDate >= pFrom && o.purchaseDate <= pTo);
+    const k    = calcOrderKpis(cur);
+    const kPrv = calcOrderKpis(prev);
+    // Net orders/sales exclude cancelled — these are the "real" purchases.
+    const netOrdersCur = Math.max(0, k.totalOrders    - k.cancelledOrders);
+    const netOrdersPrv = Math.max(0, kPrv.totalOrders - kPrv.cancelledOrders);
+    const sessionsCur  = data.data.kpis.sessions;
+    const convRate     = sessionsCur ? (netOrdersCur / sessionsCur) * 100 : 0;
+    const sessionsPrv  = data.data.previousKpis.sessions;
+    const convPrv      = sessionsPrv ? (netOrdersPrv / sessionsPrv) * 100 : 0;
+    return {
+      purchases:  netOrdersCur,
+      revenue:    k.netSales,
+      convRate,
+      dPurchases: calculatePreviousPeriodGrowth(netOrdersCur, netOrdersPrv),
+      dRevenue:   calculatePreviousPeriodGrowth(k.netSales,   kPrv.netSales),
+      dConv:      calculatePreviousPeriodGrowth(convRate,     convPrv),
+    };
+  }, [sheetData, data, range.startDate, range.endDate]);
 
   // Client-side dimension filters (best-effort since GA4 returns aggregated rows per dimension)
   const filterRows = useMemo(() => {
@@ -126,9 +168,30 @@ export default function Ga4Page() {
               <KpiCard label="Views"           value={formatNumber(k.views)} delta={d.views} deltaLabel="vs prev" />
               <KpiCard label="Add to Cart"     value={formatNumber(k.addToCart)} delta={d.addToCart} deltaLabel="vs prev" />
               <KpiCard label="Begin Checkout"  value={formatNumber(k.beginCheckout)} delta={d.beginCheckout} deltaLabel="vs prev" />
-              <KpiCard label="Purchases"       value={formatNumber(k.purchases)} tone="success" delta={d.purchases} deltaLabel="vs prev" />
-              <KpiCard label="GA4 Revenue"     value={formatAEDCurrency(k.purchaseRevenue)} tone="teal" delta={d.purchaseRevenue} deltaLabel="vs prev" hint="GA4 — separate from sheet" />
-              <KpiCard label="Conversion Rate" value={formatPct(k.conversionRate)} tone="success" delta={d.conversionRate} deltaLabel="vs prev" />
+              <KpiCard
+                label="Purchases"
+                hint="From Order DetailsV2 · net of cancellations"
+                value={formatNumber(sheetKpis?.purchases ?? k.purchases)}
+                tone="success"
+                delta={sheetKpis?.dPurchases ?? d.purchases}
+                deltaLabel="vs prev"
+              />
+              <KpiCard
+                label="Revenue"
+                hint="From Order DetailsV2 · net sales in AED"
+                value={formatAEDCurrency(sheetKpis?.revenue ?? k.purchaseRevenue)}
+                tone="teal"
+                delta={sheetKpis?.dRevenue ?? d.purchaseRevenue}
+                deltaLabel="vs prev"
+              />
+              <KpiCard
+                label="Conversion Rate"
+                hint="Sheet orders ÷ GA4 sessions"
+                value={formatPct(sheetKpis?.convRate ?? k.conversionRate)}
+                tone="success"
+                delta={sheetKpis?.dConv ?? d.conversionRate}
+                deltaLabel="vs prev"
+              />
             </Grid>
 
             <SectionTitle>Trends</SectionTitle>
