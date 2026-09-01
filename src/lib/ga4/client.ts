@@ -88,7 +88,10 @@ function property(): string {
 async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promise<Ga4Kpis> {
   // GA4 API caps metrics at 10 per runReport call — split into two requests
   // (traffic + ecommerce) and merge the single-row results.
-  const [trafficRes, ecomRes] = await Promise.all([
+  // "Returning users" isn't just totalUsers − newUsers because a user can be
+  // both new AND returning in the same period; use the newVsReturning
+  // dimension for the accurate figure.
+  const [trafficRes, ecomRes, nvrRes] = await Promise.all([
     client.runReport({
       property: property(),
       dateRanges: [range],
@@ -112,6 +115,12 @@ async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promis
         { name: 'ecommercePurchases' },
       ],
     }),
+    client.runReport({
+      property: property(),
+      dateRanges: [range],
+      dimensions: [{ name: 'newVsReturning' }],
+      metrics: [{ name: 'activeUsers' }],
+    }),
   ]);
   const t = trafficRes[0].rows?.[0]?.metricValues ?? [];
   const e = ecomRes[0].rows?.[0]?.metricValues ?? [];
@@ -120,10 +129,18 @@ async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promis
   const sessions  = num(t[2]?.value);
   const engaged   = num(t[3]?.value);
   const purchases = num(e[3]?.value);
+
+  // Extract "returning" row from the newVsReturning breakdown
+  let returningUsers = 0;
+  for (const row of nvrRes[0].rows ?? []) {
+    const seg = row.dimensionValues?.[0]?.value?.toLowerCase() ?? '';
+    if (seg === 'returning') returningUsers = num(row.metricValues?.[0]?.value);
+  }
+
   return {
     users,
     newUsers,
-    returningUsers: Math.max(0, users - newUsers),
+    returningUsers,
     sessions,
     engagedSessions: engaged,
     engagementRate: num(t[4]?.value) * 100,
