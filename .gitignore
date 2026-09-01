@@ -8,3 +8,7 @@ out/
 *.log
 tsconfig.tsbuildinfo
 next-env.d.ts
+
+# OAuth secrets — never commit
+client_secret*.json
+service-account*.json
