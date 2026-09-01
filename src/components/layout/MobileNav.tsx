@@ -61,20 +61,20 @@ export function MobileNav() {
       </button>
 
       {open && (
-        <div className="lg:hidden fixed inset-0 z-50" data-export-hide="true">
-          <div
-            className="absolute inset-0 bg-black/50"
-            onClick={() => setOpen(false)}
-            aria-hidden
-          />
-          <aside className="relative w-64 max-w-[85vw] h-full bg-white shadow-xl flex flex-col">
-            <div className="px-5 py-4 border-b border-ink-100 flex items-center justify-between gap-3">
+        <div
+          className="lg:hidden fixed inset-0 z-[100] flex"
+          data-export-hide="true"
+          role="dialog"
+          aria-modal="true"
+        >
+          <aside className="relative z-10 w-[78vw] max-w-[280px] h-[100dvh] bg-white shadow-2xl flex flex-col">
+            <div className="px-4 py-3 border-b border-ink-100 flex items-center justify-between gap-2 shrink-0">
               {logoOk ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src="/logo.svg"
                   alt="Chattels & More"
-                  className="h-8 w-auto object-contain max-w-[160px]"
+                  className="h-8 w-auto object-contain max-w-[150px]"
                   onError={() => setLogoOk(false)}
                 />
               ) : (
@@ -84,35 +84,39 @@ export function MobileNav() {
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label="Close menu"
-                className="p-1.5 text-ink-500 hover:text-ink-900 hover:bg-ink-50 rounded-md"
+                className="p-2 text-ink-500 hover:text-ink-900 hover:bg-ink-50 rounded-md shrink-0"
               >
-                <X size={18} />
+                <X size={20} />
               </button>
             </div>
-            <nav className="px-3 py-4 flex-1 overflow-y-auto">
+            <nav className="px-2 py-3 flex-1 overflow-y-auto bg-white">
               {nav.map(({ href, label, icon: Icon }) => {
                 const active = href === '/' ? pathname === '/' : pathname.startsWith(href);
                 return (
                   <Link
                     key={href}
                     href={href}
+                    onClick={() => setOpen(false)}
                     className={clsx(
-                      'flex items-center gap-3 px-3 py-2.5 my-0.5 rounded-lg text-sm transition font-medium',
+                      'flex items-center gap-3 px-3 py-3 my-0.5 rounded-lg text-sm font-medium transition',
                       active
-                        ? 'bg-teal-600 text-white shadow-card'
-                        : 'text-ink-600 hover:bg-teal-50 hover:text-teal-700'
+                        ? 'bg-teal-600 text-white'
+                        : 'text-ink-700 hover:bg-teal-50 hover:text-teal-700 active:bg-teal-100'
                     )}
                   >
-                    <Icon size={16} className={active ? 'text-teal-100' : 'text-ink-400'} strokeWidth={2} />
+                    <Icon size={18} className={active ? 'text-white' : 'text-ink-400'} strokeWidth={2} />
                     <span className="truncate">{label}</span>
                   </Link>
                 );
               })}
             </nav>
-            <div className="px-5 py-3 border-t border-ink-100 text-[11px] text-ink-400">
-              Tap outside to close
-            </div>
           </aside>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            aria-label="Close menu"
+            className="flex-1 bg-black/50"
+          />
         </div>
       )}
     </>
