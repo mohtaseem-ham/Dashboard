@@ -46,15 +46,26 @@ function buildKpis(startDate: string, endDate: string, mult = 1): { kpis: Ga4Kpi
   };
 }
 
+/**
+ * Year-over-year comparison window: same calendar dates, one year earlier.
+ * Matches what Looker Studio / GA4 default reports show for "compared to
+ * previous year". Handles Feb 29 by falling back to Feb 28.
+ */
 export function previousRange(startDate: string, endDate: string) {
-  const start = new Date(startDate);
-  const end = new Date(endDate);
-  const ms = end.getTime() - start.getTime();
-  const pStart = new Date(start.getTime() - ms - 86400000);
-  const pEnd = new Date(start.getTime() - 86400000);
+  const shiftYear = (iso: string): string => {
+    const d = new Date(iso + 'T00:00:00Z');
+    const y = d.getUTCFullYear() - 1;
+    const m = d.getUTCMonth();
+    let day = d.getUTCDate();
+    // Guard against Feb 29 → Feb 28 in non-leap prior year
+    const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    if (day > lastDay) day = lastDay;
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${y}-${pad(m + 1)}-${pad(day)}`;
+  };
   return {
-    startDate: pStart.toISOString().slice(0, 10),
-    endDate: pEnd.toISOString().slice(0, 10),
+    startDate: shiftYear(startDate),
+    endDate:   shiftYear(endDate),
   };
 }
 

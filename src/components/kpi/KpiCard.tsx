@@ -55,7 +55,7 @@ export function KpiCard({
         {hasDelta && (
           <span className={clsx('inline-flex items-center gap-1 text-[12px] font-semibold', deltaCls)}>
             <DeltaIcon size={13} strokeWidth={2.5} />
-            {Math.abs(delta).toFixed(1)}%
+            {formatDelta(delta)}%
           </span>
         )}
         {hasDelta && <span className="text-[11px] text-ink-400">{deltaLabel}</span>}
@@ -72,9 +72,17 @@ export function DeltaPill({ value, suffix = '%', goodWhenPositive = true }: { va
   const cls = good ? 'bg-success-50 text-success-700' : 'bg-danger-50 text-danger-700';
   return (
     <span className={clsx('inline-flex items-center rounded px-1.5 py-0.5 text-[11px] font-semibold', cls)}>
-      {positive ? '▲' : '▼'} {Math.abs(value).toFixed(1)}{suffix}
+      {positive ? '▲' : '▼'} {formatDelta(value)}{suffix}
     </span>
   );
+}
+
+/** Dynamic precision: tiny changes keep two decimals so 0.4% doesn't look like 0.0%. */
+function formatDelta(v: number): string {
+  const abs = Math.abs(v);
+  if (abs >= 10) return abs.toFixed(0);   // 12% not 12.0%
+  if (abs >= 1)  return abs.toFixed(1);   // 3.4%
+  return abs.toFixed(2);                  // 0.16%
 }
 
 // Re-export for callers that want a raw formatted % string

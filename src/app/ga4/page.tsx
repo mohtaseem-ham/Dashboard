@@ -158,23 +158,23 @@ export default function Ga4Page() {
         return (
           <>
             <Grid cols={5}>
-              <KpiCard label="Users"           value={formatNumber(k.users)} tone="accent" delta={d.users} deltaLabel="vs prev" />
-              <KpiCard label="New Users"       value={formatNumber(k.newUsers)} delta={d.newUsers} deltaLabel="vs prev" />
-              <KpiCard label="Returning Users" value={formatNumber(k.returningUsers)} delta={d.returningUsers} deltaLabel="vs prev" />
-              <KpiCard label="Sessions"        value={formatNumber(k.sessions)} delta={d.sessions} deltaLabel="vs prev" />
-              <KpiCard label="Engaged Sessions" value={formatNumber(k.engagedSessions)} delta={d.engagedSessions} deltaLabel="vs prev" />
-              <KpiCard label="Engagement Rate" value={formatPct(k.engagementRate)} tone={k.engagementRate >= 50 ? 'success' : 'warn'} delta={d.engagementRate} deltaLabel="vs prev" />
-              <KpiCard label="Bounce Rate"     value={formatPct(k.bounceRate)} tone={k.bounceRate <= 50 ? 'success' : 'danger'} delta={d.bounceRate} deltaLabel="vs prev" goodWhenPositive={false} />
-              <KpiCard label="Views"           value={formatNumber(k.views)} delta={d.views} deltaLabel="vs prev" />
-              <KpiCard label="Add to Cart"     value={formatNumber(k.addToCart)} delta={d.addToCart} deltaLabel="vs prev" />
-              <KpiCard label="Begin Checkout"  value={formatNumber(k.beginCheckout)} delta={d.beginCheckout} deltaLabel="vs prev" />
+              <KpiCard label="Users"           value={formatNumber(k.users)} tone="accent" delta={d.users} deltaLabel="vs prev year" />
+              <KpiCard label="New Users"       value={formatNumber(k.newUsers)} delta={d.newUsers} deltaLabel="vs prev year" />
+              <KpiCard label="Returning Users" value={formatNumber(k.returningUsers)} delta={d.returningUsers} deltaLabel="vs prev year" />
+              <KpiCard label="Sessions"        value={formatNumber(k.sessions)} delta={d.sessions} deltaLabel="vs prev year" />
+              <KpiCard label="Engaged Sessions" value={formatNumber(k.engagedSessions)} delta={d.engagedSessions} deltaLabel="vs prev year" />
+              <KpiCard label="Engagement Rate" value={formatPct(k.engagementRate)} tone={k.engagementRate >= 50 ? 'success' : 'warn'} delta={d.engagementRate} deltaLabel="vs prev year" />
+              <KpiCard label="Bounce Rate"     value={formatPct(k.bounceRate)} tone={k.bounceRate <= 50 ? 'success' : 'danger'} delta={d.bounceRate} deltaLabel="vs prev year" goodWhenPositive={false} />
+              <KpiCard label="Views"           value={formatNumber(k.views)} delta={d.views} deltaLabel="vs prev year" />
+              <KpiCard label="Add to Cart"     value={formatNumber(k.addToCart)} delta={d.addToCart} deltaLabel="vs prev year" />
+              <KpiCard label="Begin Checkout"  value={formatNumber(k.beginCheckout)} delta={d.beginCheckout} deltaLabel="vs prev year" />
               <KpiCard
                 label="Purchases"
                 hint="From Order DetailsV2 · net of cancellations"
                 value={formatNumber(sheetKpis?.purchases ?? k.purchases)}
                 tone="success"
                 delta={sheetKpis?.dPurchases ?? d.purchases}
-                deltaLabel="vs prev"
+                deltaLabel="vs prev year"
               />
               <KpiCard
                 label="Revenue"
@@ -182,15 +182,15 @@ export default function Ga4Page() {
                 value={formatAEDCurrency(sheetKpis?.revenue ?? k.purchaseRevenue)}
                 tone="teal"
                 delta={sheetKpis?.dRevenue ?? d.purchaseRevenue}
-                deltaLabel="vs prev"
+                deltaLabel="vs prev year"
               />
               <KpiCard
                 label="Conversion Rate"
                 hint="Sheet orders ÷ GA4 sessions"
-                value={formatPct(sheetKpis?.convRate ?? k.conversionRate)}
+                value={formatPct(sheetKpis?.convRate ?? k.conversionRate, 2)}
                 tone="success"
                 delta={sheetKpis?.dConv ?? d.conversionRate}
-                deltaLabel="vs prev"
+                deltaLabel="vs prev year"
               />
             </Grid>
 
