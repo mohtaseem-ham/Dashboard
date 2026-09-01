@@ -6,6 +6,7 @@ import { useSheetData } from '@/components/filters/DataContext';
 import { useFilters } from '@/components/filters/FilterContext';
 import { GlobalFilters } from '@/components/filters/GlobalFilters';
 import { ExportMenu } from './ExportMenu';
+import { MobileNav } from './MobileNav';
 import clsx from 'clsx';
 
 function timeAgo(d: Date | null): string {
@@ -27,6 +28,7 @@ export function Header() {
     <>
       <header className="sticky top-0 z-20 bg-white/90 backdrop-blur border-b border-ink-100">
         <div className="px-4 md:px-8 py-3 flex items-center gap-3">
+          <MobileNav />
           <button
             type="button"
             onClick={() => setOpenFilters(true)}
