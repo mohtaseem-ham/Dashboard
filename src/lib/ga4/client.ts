@@ -35,6 +35,26 @@ function isLiveConfigured(): boolean {
   return false;
 }
 
+/** Human-readable list of which specific env vars are missing. */
+function missingEnvVars(): string {
+  const missing: string[] = [];
+  if (!process.env.GA4_PROPERTY_ID) missing.push('GA4_PROPERTY_ID');
+  const hasSA = Boolean(process.env.GA4_SERVICE_ACCOUNT_JSON);
+  const hasOA = Boolean(
+    process.env.GA4_OAUTH_CLIENT_ID &&
+    process.env.GA4_OAUTH_CLIENT_SECRET &&
+    process.env.GA4_OAUTH_REFRESH_TOKEN
+  );
+  if (!hasSA && !hasOA) {
+    const oaMissing: string[] = [];
+    if (!process.env.GA4_OAUTH_CLIENT_ID)     oaMissing.push('GA4_OAUTH_CLIENT_ID');
+    if (!process.env.GA4_OAUTH_CLIENT_SECRET) oaMissing.push('GA4_OAUTH_CLIENT_SECRET');
+    if (!process.env.GA4_OAUTH_REFRESH_TOKEN) oaMissing.push('GA4_OAUTH_REFRESH_TOKEN');
+    missing.push(`(missing OAuth vars: ${oaMissing.join(', ') || 'all set'})`);
+  }
+  return missing.join(', ');
+}
+
 function num(v: string | null | undefined): number {
   if (!v) return 0;
   const n = Number(v);
@@ -171,7 +191,9 @@ function computeDeltas(cur: Ga4Kpis, prev: Ga4Kpis): Ga4Deltas {
 
 export async function fetchGa4(range: Ga4Range): Promise<Ga4Bundle> {
   if (!isLiveConfigured()) {
-    return buildMockGa4(range.startDate, range.endDate);
+    const mock = buildMockGa4(range.startDate, range.endDate);
+    mock.warnings = [`GA4 env vars not set on server: ${missingEnvVars()}`];
+    return mock;
   }
   const client = getClient();
   const pRange = previousRange(range.startDate, range.endDate);

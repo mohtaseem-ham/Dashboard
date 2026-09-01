@@ -57,11 +57,20 @@ export default function Ga4Page() {
       {data?.data?.source === 'mock' && (
         <div className="mb-4 rounded-xl2 border border-warn-500/30 bg-warn-50 px-4 py-3 text-sm text-warn-700 flex gap-2">
           <AlertCircle size={16} className="shrink-0 mt-0.5" />
-          <div>
-            <strong>Sample data</strong> — GA4 credentials are not configured. Add
-            <code className="mx-1 bg-white px-1.5 py-0.5 rounded text-[12px]">GA4_PROPERTY_ID</code> and
-            <code className="mx-1 bg-white px-1.5 py-0.5 rounded text-[12px]">GA4_SERVICE_ACCOUNT_JSON</code> to <code>.env.local</code> and
-            grant your service account viewer access to property <code>296096796</code> in GA4 → Admin → Property Access Management.
+          <div className="min-w-0">
+            <div className="font-semibold mb-1">Showing sample data — live GA4 is not connected.</div>
+            {data.data.warnings.length > 0 && (
+              <div className="mb-2">
+                <div className="text-xs uppercase tracking-wider font-semibold text-warn-800 mb-1">Reason from server:</div>
+                {data.data.warnings.map((w, i) => (
+                  <div key={i} className="text-[12px] font-mono bg-white/60 rounded px-2 py-1 mb-1 break-all">{w}</div>
+                ))}
+              </div>
+            )}
+            <div className="text-[12px] text-warn-700">
+              Live requires either <strong>service account</strong> (<code>GA4_SERVICE_ACCOUNT_JSON</code>) OR <strong>OAuth</strong>
+              (<code>GA4_OAUTH_CLIENT_ID</code>, <code>GA4_OAUTH_CLIENT_SECRET</code>, <code>GA4_OAUTH_REFRESH_TOKEN</code>) — plus <code>GA4_PROPERTY_ID</code> in every case.
+            </div>
           </div>
         </div>
       )}
