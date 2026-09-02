@@ -33,6 +33,15 @@ function defaultRange() {
   };
 }
 
+function fmtRange(r: { startDate: string; endDate: string }): string {
+  const fmt = (iso: string) => {
+    const d = new Date(iso + 'T00:00:00Z');
+    return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  if (r.startDate === r.endDate) return fmt(r.startDate);
+  return `${fmt(r.startDate)} – ${fmt(r.endDate)}`;
+}
+
 export default function Ga4Page() {
   const [range, setRange] = useState(defaultRange());
   const [dimFilter, setDimFilter] = useState({
@@ -150,6 +159,16 @@ export default function Ga4Page() {
           </div>
         ))}
       </div>
+
+      {/* Comparison window banner — makes the year-over-year window explicit */}
+      {data?.data && (
+        <div className="mb-4 rounded-lg bg-teal-50 border border-teal-200 px-4 py-2 text-xs text-teal-800 inline-flex items-center gap-2">
+          <span className="font-semibold">Comparing:</span>
+          <span className="font-mono">{fmtRange(data.data.range)}</span>
+          <span className="text-teal-500">→ vs prev year →</span>
+          <span className="font-mono">{fmtRange(data.data.previousRange)}</span>
+        </div>
+      )}
 
       {isLoading && !data && <div className="text-ink-400">Loading GA4…</div>}
       {data?.data && filterRows && (() => {
