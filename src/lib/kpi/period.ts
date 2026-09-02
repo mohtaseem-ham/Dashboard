@@ -11,43 +11,55 @@ export interface PeriodWindow {
   to: Date;
 }
 
+/** Shift a date back by exactly one year, clamping Feb 29 → Feb 28. */
+function shiftYear(d: Date): Date {
+  const y = d.getUTCFullYear() - 1;
+  const m = d.getUTCMonth();
+  let day = d.getUTCDate();
+  const lastDay = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  if (day > lastDay) day = lastDay;
+  return new Date(Date.UTC(y, m, day, d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()));
+}
+
 /**
  * Derive current + previous windows from active filters.
  *
- *  - Explicit date range  → previous = same length immediately before
- *  - Explicit month       → previous = previous calendar month
+ * Previous window is always **year-over-year** — the same calendar dates one
+ * year earlier. Furniture retail is seasonal (weddings, holidays, back-to-
+ * school), so comparing Sep 2026 to Aug 2026 is far less meaningful than
+ * comparing Sep 2026 to Sep 2025.
+ *
+ *  - Explicit date range  → previous = same dates, one year earlier
+ *  - Explicit month       → previous = same month, one year earlier
  *  - Explicit year        → previous = previous calendar year
- *  - No date filters      → fall back to the full data range vs the
- *                            equal-length window immediately before it.
+ *  - No date filters      → fall back to the second half vs the first half
+ *                            of the dataset (period-over-period), since
+ *                            there's no meaningful reference date.
  */
 export function deriveWindows(orders: OrderRow[], filters: DashboardFilters): { current?: PeriodWindow; previous?: PeriodWindow } {
-  // Explicit range
+  // Explicit range → YoY on the same dates
   if (filters.dateFrom && filters.dateTo) {
     const from = new Date(filters.dateFrom + 'T00:00:00Z');
     const to   = new Date(filters.dateTo + 'T23:59:59Z');
-    const ms = to.getTime() - from.getTime();
     return {
-      current: { from, to },
-      previous: {
-        from: new Date(from.getTime() - ms - 86400000),
-        to:   new Date(from.getTime() - 86400000),
-      },
+      current:  { from, to },
+      previous: { from: shiftYear(from), to: shiftYear(to) },
     };
   }
 
-  // Single month
+  // Single month → same month, previous year
   if (filters.month) {
     const [y, m] = filters.month.split('-').map(Number);
     if (y && m) {
-      const from = new Date(Date.UTC(y, m - 1, 1));
-      const to   = new Date(Date.UTC(y, m, 0, 23, 59, 59));
-      const pFrom = new Date(Date.UTC(m === 1 ? y - 1 : y, m === 1 ? 11 : m - 2, 1));
-      const pTo   = new Date(Date.UTC(m === 1 ? y - 1 : y, m === 1 ? 12 : m - 1, 0, 23, 59, 59));
+      const from  = new Date(Date.UTC(y, m - 1, 1));
+      const to    = new Date(Date.UTC(y, m, 0, 23, 59, 59));
+      const pFrom = new Date(Date.UTC(y - 1, m - 1, 1));
+      const pTo   = new Date(Date.UTC(y - 1, m, 0, 23, 59, 59));
       return { current: { from, to }, previous: { from: pFrom, to: pTo } };
     }
   }
 
-  // Single year
+  // Single year → previous calendar year
   if (filters.year) {
     const y = Number(filters.year);
     if (y) {
@@ -59,7 +71,7 @@ export function deriveWindows(orders: OrderRow[], filters: DashboardFilters): { 
     }
   }
 
-  // Implicit — derive from the orders dataset itself
+  // Implicit — no reference date, split the dataset in half
   const dates = orders.map((o) => o.purchaseDate).filter((d): d is Date => d != null);
   if (!dates.length) return {};
   const minMs = Math.min(...dates.map((d) => d.getTime()));
