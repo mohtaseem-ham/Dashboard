@@ -22,7 +22,7 @@ import {
 import { calcTargetKpis, monthlyTargetPoints } from '@/lib/kpi/targets';
 import { calcChatKpis, chatSalesByMonth, chatTargetVsAchieved } from '@/lib/kpi/chat';
 import { calcProductKpis } from '@/lib/kpi/products';
-import { deriveWindows, splitOrdersByWindow } from '@/lib/kpi/period';
+import { deriveWindows, splitOrdersByWindow, splitItemsByWindow } from '@/lib/kpi/period';
 import { formatAEDCurrency, formatNumber, formatPct, calculatePreviousPeriodGrowth, safeDivide } from '@/lib/utils/format';
 
 export default function ExecutiveSummaryPage() {
@@ -52,17 +52,24 @@ export default function ExecutiveSummaryPage() {
         // Customer conversion = orders per unique customer
         const ordersPerCustomer = safeDivide(k.totalOrders, k.totalCustomers);
 
-        // ── Period-over-period ──
+        // ── Year-over-year comparison windows ──
         const windows = deriveWindows(filtered.ordersForPeriod, filters);
         const { current, previous } = splitOrdersByWindow(filtered.ordersForPeriod, windows);
+        const { current: curItems, previous: prvItems } =
+          splitItemsByWindow(filtered.orderItemsForPeriod, windows);
         const cur = calcOrderKpis(current);
         const prv = calcOrderKpis(previous);
+        const curProd = calcProductKpis(curItems);
+        const prvProd = calcProductKpis(prvItems);
         const dSales   = calculatePreviousPeriodGrowth(cur.totalSales, prv.totalSales);
         const dNet     = calculatePreviousPeriodGrowth(cur.netSales, prv.netSales);
         const dOrders  = calculatePreviousPeriodGrowth(cur.totalOrders, prv.totalOrders);
         const dAov     = calculatePreviousPeriodGrowth(cur.aov, prv.aov);
         const dRef     = calculatePreviousPeriodGrowth(cur.totalRefunds, prv.totalRefunds);
         const dCancel  = calculatePreviousPeriodGrowth(cur.cancelledSales, prv.cancelledSales);
+        const dQty     = calculatePreviousPeriodGrowth(curProd.totalQuantity, prvProd.totalQuantity);
+        const prvUpt   = safeDivide(prvProd.totalQuantity, prv.totalOrders);
+        const dUpt     = calculatePreviousPeriodGrowth(upt, prvUpt);
 
         const dailyTrend = dailySalesTrend(filtered.orders);
         const monthlyTrend = monthlySalesTrend(filtered.orders);
@@ -81,8 +88,8 @@ export default function ExecutiveSummaryPage() {
               <KpiCard label="Gross Sales"  hint="Before cancellation deduction" value={formatAEDCurrency(k.totalSales)} delta={dSales} deltaLabel="vs prev year" />
               <KpiCard label="Total Orders" hint="Distinct, incl. cancellations" value={formatNumber(k.totalOrders)} delta={dOrders} deltaLabel="vs prev year" />
               <KpiCard label="Average Order Value" hint="Net Sales / Total Orders" value={formatAEDCurrency(k.aov)} delta={dAov} deltaLabel="vs prev year" />
-              <KpiCard label="UPT" hint="Units per transaction — direct sales" value={formatNumber(upt, { decimals: 2 })} tone="teal" />
-              <KpiCard label="Quantity Sold" hint="From Order Details Dump" value={formatNumber(prod.totalQuantity)} />
+              <KpiCard label="UPT" hint="Units per transaction — direct sales" value={formatNumber(upt, { decimals: 2 })} tone="teal" delta={dUpt} deltaLabel="vs prev year" />
+              <KpiCard label="Quantity Sold" hint="From Order Details Dump" value={formatNumber(prod.totalQuantity)} delta={dQty} deltaLabel="vs prev year" />
               <KpiCard label="Cancelled Orders" value={formatNumber(k.cancelledOrders)} tone="danger" goodWhenPositive={false} />
               <KpiCard label="Cancelled Sales"  value={formatAEDCurrency(k.cancelledSales)} tone="danger" delta={dCancel} deltaLabel="vs prev year" goodWhenPositive={false} />
               <KpiCard label="Total Refunds"    value={formatAEDCurrency(k.totalRefunds)} tone="danger" delta={dRef} deltaLabel="vs prev year" goodWhenPositive={false} />

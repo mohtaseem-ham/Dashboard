@@ -26,7 +26,7 @@ import {
   salesByDeliveryStatus,
 } from '@/lib/kpi/orders';
 import { calcProductKpis } from '@/lib/kpi/products';
-import { deriveWindows, splitOrdersByWindow } from '@/lib/kpi/period';
+import { deriveWindows, splitOrdersByWindow, splitItemsByWindow } from '@/lib/kpi/period';
 import { formatAEDCurrency, formatNumber, formatPct, calculatePreviousPeriodGrowth } from '@/lib/utils/format';
 
 export default function SalesPage() {
@@ -46,13 +46,18 @@ export default function SalesPage() {
         const prod = calcProductKpis(filtered.orderItems);
         const windows = deriveWindows(filtered.ordersForPeriod, filters);
         const { current, previous } = splitOrdersByWindow(filtered.ordersForPeriod, windows);
+        const { current: curItems, previous: prvItems } =
+          splitItemsByWindow(filtered.orderItemsForPeriod, windows);
         const cur = calcOrderKpis(current);
         const prv = calcOrderKpis(previous);
+        const curProd = calcProductKpis(curItems);
+        const prvProd = calcProductKpis(prvItems);
         const dSales  = calculatePreviousPeriodGrowth(cur.totalSales, prv.totalSales);
         const dNet    = calculatePreviousPeriodGrowth(cur.netSales, prv.netSales);
         const dOrders = calculatePreviousPeriodGrowth(cur.totalOrders, prv.totalOrders);
         const dAov    = calculatePreviousPeriodGrowth(cur.aov, prv.aov);
         const dRef    = calculatePreviousPeriodGrowth(cur.totalRefunds, prv.totalRefunds);
+        const dQty    = calculatePreviousPeriodGrowth(curProd.totalQuantity, prvProd.totalQuantity);
         return (
           <>
             <Grid cols={5}>
@@ -60,7 +65,7 @@ export default function SalesPage() {
               <KpiCard label="Gross Sales"  hint="Before cancellation deduction" value={formatAEDCurrency(k.totalSales)} delta={dSales} deltaLabel="vs prev year" />
               <KpiCard label="Total Orders" hint="Distinct, incl. cancellations" value={formatNumber(k.totalOrders)}     delta={dOrders} deltaLabel="vs prev year" />
               <KpiCard label="AOV"          hint="Net Sales / Total Orders" value={formatAEDCurrency(k.aov)} delta={dAov} deltaLabel="vs prev year" />
-              <KpiCard label="Quantity Sold" value={formatNumber(prod.totalQuantity)} />
+              <KpiCard label="Quantity Sold" value={formatNumber(prod.totalQuantity)} delta={dQty} deltaLabel="vs prev year" />
               <KpiCard label="Cancelled Orders" value={formatNumber(k.cancelledOrders)} tone="danger" goodWhenPositive={false} />
               <KpiCard label="Cancelled Sales"  value={formatAEDCurrency(k.cancelledSales)} tone="danger" goodWhenPositive={false} />
               <KpiCard label="Total Refunds" value={formatAEDCurrency(k.totalRefunds)} tone="danger" delta={dRef} deltaLabel="vs prev year" goodWhenPositive={false} />

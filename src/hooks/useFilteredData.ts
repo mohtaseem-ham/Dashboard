@@ -48,7 +48,8 @@ export function useFilteredData() {
       orders:           applyToOrders(cleanOrders, filters),
       orderItems:       applyToOrderItems(cleanItems, filters),
       // ---- non-date-filtered (for period comparison math) ----
-      ordersForPeriod:  applyToOrders(cleanOrders, noDate),
+      ordersForPeriod:      applyToOrders(cleanOrders, noDate),
+      orderItemsForPeriod:  applyToOrderItems(cleanItems, noDate),
       // ---- raw, filter-only (Ops needs cancelled / failed rows) ----
       ordersAll:        applyToOrders(data.orders, filters),
       // ---- non-order sheets, filtered ----
