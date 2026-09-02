@@ -82,6 +82,9 @@ export default function Ga4Page() {
       purchases:  netOrdersCur,
       revenue:    k.netSales,
       convRate,
+      purchasesPrev: netOrdersPrv,
+      revenuePrev:   kPrv.netSales,
+      convRatePrev:  convPrv,
       dPurchases: calculatePreviousPeriodGrowth(netOrdersCur, netOrdersPrv),
       dRevenue:   calculatePreviousPeriodGrowth(k.netSales,   kPrv.netSales),
       dConv:      calculatePreviousPeriodGrowth(convRate,     convPrv),
@@ -213,6 +216,13 @@ export default function Ga4Page() {
               />
             </Grid>
 
+            <SectionTitle>Comparison table</SectionTitle>
+            <ComparisonTable
+              currentLabel={fmtRange(data.data.range)}
+              previousLabel={fmtRange(data.data.previousRange)}
+              rows={buildComparisonRows(data.data, sheetKpis)}
+            />
+
             <SectionTitle>Trends</SectionTitle>
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
               <ChartCard title="Users trend">
@@ -275,5 +285,106 @@ export default function Ga4Page() {
         );
       })()}
     </PageShell>
+  );
+}
+
+// ─── Comparison table ─────────────────────────────────────────────────────
+type Fmt = 'number' | 'currency' | 'pct' | 'pct2';
+interface CompareRow {
+  label: string;
+  cur: number;
+  prev: number;
+  delta: number;
+  fmt: Fmt;
+  goodWhenPositive?: boolean;
+  hint?: string;
+}
+
+function buildComparisonRows(g: Ga4Bundle, s: {
+  purchases: number; revenue: number; convRate: number;
+  purchasesPrev: number; revenuePrev: number; convRatePrev: number;
+  dPurchases: number; dRevenue: number; dConv: number;
+} | null): CompareRow[] {
+  const rows: CompareRow[] = [
+    { label: 'Users',            cur: g.kpis.users,           prev: g.previousKpis.users,           delta: g.deltas.users,           fmt: 'number' },
+    { label: 'New Users',        cur: g.kpis.newUsers,        prev: g.previousKpis.newUsers,        delta: g.deltas.newUsers,        fmt: 'number' },
+    { label: 'Returning Users',  cur: g.kpis.returningUsers,  prev: g.previousKpis.returningUsers,  delta: g.deltas.returningUsers,  fmt: 'number' },
+    { label: 'Sessions',         cur: g.kpis.sessions,        prev: g.previousKpis.sessions,        delta: g.deltas.sessions,        fmt: 'number' },
+    { label: 'Engaged Sessions', cur: g.kpis.engagedSessions, prev: g.previousKpis.engagedSessions, delta: g.deltas.engagedSessions, fmt: 'number' },
+    { label: 'Engagement Rate',  cur: g.kpis.engagementRate,  prev: g.previousKpis.engagementRate,  delta: g.deltas.engagementRate,  fmt: 'pct' },
+    { label: 'Bounce Rate',      cur: g.kpis.bounceRate,      prev: g.previousKpis.bounceRate,      delta: g.deltas.bounceRate,      fmt: 'pct', goodWhenPositive: false },
+    { label: 'Views',            cur: g.kpis.views,           prev: g.previousKpis.views,           delta: g.deltas.views,           fmt: 'number' },
+    { label: 'Add to Cart',      cur: g.kpis.addToCart,       prev: g.previousKpis.addToCart,       delta: g.deltas.addToCart,       fmt: 'number' },
+    { label: 'Begin Checkout',   cur: g.kpis.beginCheckout,   prev: g.previousKpis.beginCheckout,   delta: g.deltas.beginCheckout,   fmt: 'number' },
+  ];
+  if (s) {
+    rows.push(
+      { label: 'Purchases',       cur: s.purchases,   prev: s.purchasesPrev, delta: s.dPurchases, fmt: 'number',   hint: 'from Order DetailsV2 (net of cancellations)' },
+      { label: 'Revenue',         cur: s.revenue,     prev: s.revenuePrev,   delta: s.dRevenue,   fmt: 'currency', hint: 'from Order DetailsV2 (net sales)' },
+      { label: 'Conversion Rate', cur: s.convRate,    prev: s.convRatePrev,  delta: s.dConv,      fmt: 'pct2',     hint: 'sheet orders ÷ GA4 sessions' },
+    );
+  } else {
+    rows.push(
+      { label: 'Purchases',       cur: g.kpis.purchases,       prev: g.previousKpis.purchases,       delta: g.deltas.purchases,       fmt: 'number' },
+      { label: 'Revenue',         cur: g.kpis.purchaseRevenue, prev: g.previousKpis.purchaseRevenue, delta: g.deltas.purchaseRevenue, fmt: 'currency' },
+      { label: 'Conversion Rate', cur: g.kpis.conversionRate,  prev: g.previousKpis.conversionRate,  delta: g.deltas.conversionRate,  fmt: 'pct2' },
+    );
+  }
+  return rows;
+}
+
+function fmtCell(v: number, f: Fmt): string {
+  if (!Number.isFinite(v)) return '—';
+  if (f === 'currency') return formatAEDCurrency(v);
+  if (f === 'pct')      return formatPct(v, 1);
+  if (f === 'pct2')     return formatPct(v, 2);
+  return formatNumber(v);
+}
+
+function fmtDeltaCell(v: number): string {
+  if (!Number.isFinite(v)) return '—';
+  const abs = Math.abs(v);
+  const rounded = abs >= 100 ? abs.toFixed(0) : abs >= 1 ? abs.toFixed(1) : abs.toFixed(2);
+  return `${v >= 0 ? '+' : '−'}${rounded}%`;
+}
+
+function ComparisonTable({ currentLabel, previousLabel, rows }: {
+  currentLabel: string; previousLabel: string; rows: CompareRow[];
+}) {
+  return (
+    <div className="rounded-xl2 bg-white border border-ink-100 shadow-card overflow-hidden">
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="bg-ink-50 text-ink-500 text-[11px] uppercase tracking-wider">
+              <th className="text-left px-4 py-2.5 font-semibold">Metric</th>
+              <th className="text-right px-4 py-2.5 font-semibold whitespace-nowrap">{currentLabel}</th>
+              <th className="text-right px-4 py-2.5 font-semibold whitespace-nowrap">{previousLabel}</th>
+              <th className="text-right px-4 py-2.5 font-semibold whitespace-nowrap">Δ vs prev year</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => {
+              const positive = (r.delta ?? 0) >= 0;
+              const good = r.goodWhenPositive === false ? !positive : positive;
+              const dCls = Number.isFinite(r.delta)
+                ? (good ? 'text-success-700' : 'text-danger-700')
+                : 'text-ink-400';
+              return (
+                <tr key={r.label} className="border-t border-ink-100 hover:bg-ink-50/60">
+                  <td className="px-4 py-2.5 text-ink-800">
+                    <div className="font-medium">{r.label}</div>
+                    {r.hint && <div className="text-[11px] text-ink-400 mt-0.5">{r.hint}</div>}
+                  </td>
+                  <td className="px-4 py-2.5 text-right tabular-nums font-semibold text-ink-900">{fmtCell(r.cur, r.fmt)}</td>
+                  <td className="px-4 py-2.5 text-right tabular-nums text-ink-600">{fmtCell(r.prev, r.fmt)}</td>
+                  <td className={`px-4 py-2.5 text-right tabular-nums font-semibold ${dCls}`}>{fmtDeltaCell(r.delta)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
