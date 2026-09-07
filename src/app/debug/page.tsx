@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
 import { PageShell } from '@/components/ui/PageShell';
 import { formatAEDCurrency, formatNumber, dateToISO } from '@/lib/utils/format';
@@ -45,8 +46,9 @@ interface ChatAudit {
 }
 
 export default function DebugPage() {
-  const [from, setFrom] = useState('2026-05-01');
-  const [to, setTo] = useState('2026-05-31');
+  const searchParams = useSearchParams();
+  const [from, setFrom] = useState(searchParams.get('from') || '2026-05-01');
+  const [to, setTo] = useState(searchParams.get('to') || '2026-05-31');
   const qs = `from=${from}&to=${to}`;
   const { data, isLoading } = useSWR<{ ok: boolean; data: { ordersAudit: OrdersAudit; itemsAudit: ItemsAudit; chatAudit: ChatAudit; warnings: string[] } }>(
     `/api/debug?${qs}`,
