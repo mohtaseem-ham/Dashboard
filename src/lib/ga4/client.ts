@@ -61,6 +61,19 @@ function num(v: string | null | undefined): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+function chunk<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+function isQuotaError(e: unknown): boolean {
+  const msg = e instanceof Error ? e.message : String(e);
+  return /RESOURCE_EXHAUSTED|quota/i.test(msg);
+}
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 function getClient(): BetaAnalyticsDataClient {
   // Prefer OAuth if all three OAuth env vars are present — this is the path for
   // users who can't get a service account added to GA4 by their admin.
@@ -86,44 +99,50 @@ function property(): string {
 }
 
 async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promise<Ga4Kpis> {
-  // GA4 API caps metrics at 10 per runReport call — split into two requests
-  // (traffic + ecommerce) and merge the single-row results.
+  // GA4 API caps metrics at 10 per runReport call, and separately enforces a
+  // per-property CONCURRENT request quota. Splitting into 3 parallel
+  // runReport() calls (as before) multiplies fast when this function itself
+  // runs twice in parallel (current + previous year) alongside 6 more
+  // dimension requests — 13 requests in flight at once trips that quota,
+  // especially on wide date ranges where each request takes longer to finish.
+  // batchRunReports() bundles all 3 into ONE HTTP call instead.
   // "Returning users" isn't just totalUsers − newUsers because a user can be
   // both new AND returning in the same period; use the newVsReturning
   // dimension for the accurate figure.
-  const [trafficRes, ecomRes, nvrRes] = await Promise.all([
-    client.runReport({
-      property: property(),
-      dateRanges: [range],
-      metrics: [
-        { name: 'totalUsers' },
-        { name: 'newUsers' },
-        { name: 'sessions' },
-        { name: 'engagedSessions' },
-        { name: 'engagementRate' },
-        { name: 'bounceRate' },
-        { name: 'screenPageViews' },
-      ],
-    }),
-    client.runReport({
-      property: property(),
-      dateRanges: [range],
-      metrics: [
-        { name: 'addToCarts' },
-        { name: 'checkouts' },
-        { name: 'purchaseRevenue' },
-        { name: 'ecommercePurchases' },
-      ],
-    }),
-    client.runReport({
-      property: property(),
-      dateRanges: [range],
-      dimensions: [{ name: 'newVsReturning' }],
-      metrics: [{ name: 'activeUsers' }],
-    }),
-  ]);
-  const t = trafficRes[0].rows?.[0]?.metricValues ?? [];
-  const e = ecomRes[0].rows?.[0]?.metricValues ?? [];
+  const [batchRes] = await client.batchRunReports({
+    property: property(),
+    requests: [
+      {
+        dateRanges: [range],
+        metrics: [
+          { name: 'totalUsers' },
+          { name: 'newUsers' },
+          { name: 'sessions' },
+          { name: 'engagedSessions' },
+          { name: 'engagementRate' },
+          { name: 'bounceRate' },
+          { name: 'screenPageViews' },
+        ],
+      },
+      {
+        dateRanges: [range],
+        metrics: [
+          { name: 'addToCarts' },
+          { name: 'checkouts' },
+          { name: 'purchaseRevenue' },
+          { name: 'ecommercePurchases' },
+        ],
+      },
+      {
+        dateRanges: [range],
+        dimensions: [{ name: 'newVsReturning' }],
+        metrics: [{ name: 'activeUsers' }],
+      },
+    ],
+  });
+  const [trafficRes, ecomRes, nvrRes] = batchRes.reports ?? [];
+  const t = trafficRes?.rows?.[0]?.metricValues ?? [];
+  const e = ecomRes?.rows?.[0]?.metricValues ?? [];
   const users     = num(t[0]?.value);
   const newUsers  = num(t[1]?.value);
   const sessions  = num(t[2]?.value);
@@ -132,7 +151,7 @@ async function runKpis(client: BetaAnalyticsDataClient, range: Ga4Range): Promis
 
   // Extract "returning" row from the newVsReturning breakdown
   let returningUsers = 0;
-  for (const row of nvrRes[0].rows ?? []) {
+  for (const row of nvrRes?.rows ?? []) {
     const seg = row.dimensionValues?.[0]?.value?.toLowerCase() ?? '';
     if (seg === 'returning') returningUsers = num(row.metricValues?.[0]?.value);
   }
@@ -175,27 +194,49 @@ async function runTrend(client: BetaAnalyticsDataClient, range: Ga4Range): Promi
   });
 }
 
-async function runDimension(client: BetaAnalyticsDataClient, range: Ga4Range, dimension: string, limit = 25): Promise<Ga4Dimension[]> {
-  const [res] = await client.runReport({
-    property: property(),
-    dateRanges: [range],
-    dimensions: [{ name: dimension }],
-    metrics: [
-      { name: 'totalUsers' },
-      { name: 'sessions' },
-      { name: 'purchaseRevenue' },
-      { name: 'ecommercePurchases' },
-    ],
-    orderBys: [{ metric: { metricName: 'totalUsers' }, desc: true }],
-    limit,
-  });
-  return (res.rows ?? []).map((row) => ({
-    label: row.dimensionValues?.[0]?.value || '(not set)',
-    users: num(row.metricValues?.[0]?.value),
-    sessions: num(row.metricValues?.[1]?.value),
-    revenue: num(row.metricValues?.[2]?.value),
-    purchases: num(row.metricValues?.[3]?.value),
-  }));
+/**
+ * Fetch several single-dimension breakdowns (source/medium, campaign, device,
+ * landing page, city, country) using as few concurrent HTTP requests as
+ * possible: each chunk of up to 3 dimensions goes into one batchRunReports()
+ * call, and the (small number of) chunks run in parallel. Returns the
+ * per-dimension results in the same order as `dimensions`.
+ */
+async function runDimensionsBatch(
+  client: BetaAnalyticsDataClient,
+  range: Ga4Range,
+  dimensions: string[],
+  limit = 25,
+): Promise<Ga4Dimension[][]> {
+  const chunks = chunk(dimensions, 3);
+  const batchResults = await Promise.all(
+    chunks.map((dims) =>
+      client.batchRunReports({
+        property: property(),
+        requests: dims.map((dimension) => ({
+          dateRanges: [range],
+          dimensions: [{ name: dimension }],
+          metrics: [
+            { name: 'totalUsers' },
+            { name: 'sessions' },
+            { name: 'purchaseRevenue' },
+            { name: 'ecommercePurchases' },
+          ],
+          orderBys: [{ metric: { metricName: 'totalUsers' }, desc: true }],
+          limit,
+        })),
+      }),
+    ),
+  );
+  const reports = batchResults.flatMap(([res]) => res.reports ?? []);
+  return reports.map((res) =>
+    (res.rows ?? []).map((row) => ({
+      label: row.dimensionValues?.[0]?.value || '(not set)',
+      users: num(row.metricValues?.[0]?.value),
+      sessions: num(row.metricValues?.[1]?.value),
+      revenue: num(row.metricValues?.[2]?.value),
+      purchases: num(row.metricValues?.[3]?.value),
+    })),
+  );
 }
 
 function computeDeltas(cur: Ga4Kpis, prev: Ga4Kpis): Ga4Deltas {
@@ -217,6 +258,48 @@ function computeDeltas(cur: Ga4Kpis, prev: Ga4Kpis): Ga4Deltas {
   };
 }
 
+/**
+ * Fires every live GA4 request needed for one page load. Kept to as few
+ * concurrent HTTP requests as possible (5, down from 13 before batching):
+ * current-year KPIs, previous-year KPIs, the trend, and 2 dimension-chunk
+ * batches all run in parallel via the outer Promise.all.
+ */
+async function fetchLiveBundle(client: BetaAnalyticsDataClient, range: Ga4Range, pRange: Ga4Range): Promise<Ga4Bundle> {
+  const [kpis, prevKpis, trend, dimResults] = await Promise.all([
+    runKpis(client, range),
+    runKpis(client, pRange),
+    runTrend(client, range),
+    runDimensionsBatch(client, range, [
+      'sessionSourceMedium', 'sessionCampaignName', 'deviceCategory',
+      'landingPage', 'city', 'country',
+    ]),
+  ]);
+  const [sourceMedium, campaign, device, landingPage, city, country] = dimResults;
+  const funnel: Ga4FunnelStep[] = [
+    { step: 'Views',         value: kpis.views },
+    { step: 'Add to Cart',   value: kpis.addToCart },
+    { step: 'Begin Checkout',value: kpis.beginCheckout },
+    { step: 'Purchases',     value: kpis.purchases },
+  ];
+  return {
+    source: 'live',
+    range,
+    previousRange: pRange,
+    kpis,
+    previousKpis: prevKpis,
+    deltas: computeDeltas(kpis, prevKpis),
+    trend,
+    sourceMedium,
+    campaign,
+    device,
+    landingPage,
+    city,
+    country,
+    funnel,
+    warnings: [],
+  };
+}
+
 export async function fetchGa4(range: Ga4Range): Promise<Ga4Bundle> {
   if (!isLiveConfigured()) {
     const mock = buildMockGa4(range.startDate, range.endDate);
@@ -226,41 +309,22 @@ export async function fetchGa4(range: Ga4Range): Promise<Ga4Bundle> {
   const client = getClient();
   const pRange = previousRange(range.startDate, range.endDate);
   try {
-    const [kpis, prevKpis, trend, sourceMedium, campaign, device, landingPage, city, country] = await Promise.all([
-      runKpis(client, range),
-      runKpis(client, pRange),
-      runTrend(client, range),
-      runDimension(client, range, 'sessionSourceMedium'),
-      runDimension(client, range, 'sessionCampaignName'),
-      runDimension(client, range, 'deviceCategory'),
-      runDimension(client, range, 'landingPage'),
-      runDimension(client, range, 'city'),
-      runDimension(client, range, 'country'),
-    ]);
-    const funnel: Ga4FunnelStep[] = [
-      { step: 'Views',         value: kpis.views },
-      { step: 'Add to Cart',   value: kpis.addToCart },
-      { step: 'Begin Checkout',value: kpis.beginCheckout },
-      { step: 'Purchases',     value: kpis.purchases },
-    ];
-    return {
-      source: 'live',
-      range,
-      previousRange: pRange,
-      kpis,
-      previousKpis: prevKpis,
-      deltas: computeDeltas(kpis, prevKpis),
-      trend,
-      sourceMedium,
-      campaign,
-      device,
-      landingPage,
-      city,
-      country,
-      funnel,
-      warnings: [],
-    };
+    return await fetchLiveBundle(client, range, pRange);
   } catch (e) {
+    if (isQuotaError(e)) {
+      // Concurrent-request quota errors are often a transient burst (e.g. two
+      // filter changes fired requests seconds apart) — wait briefly and
+      // retry once before falling back to sample data.
+      await delay(1500);
+      try {
+        return await fetchLiveBundle(client, range, pRange);
+      } catch (e2) {
+        const msg2 = e2 instanceof Error ? e2.message : String(e2);
+        const mock = buildMockGa4(range.startDate, range.endDate);
+        mock.warnings.unshift(`GA4 live request failed after retry: ${msg2}. Showing sample data.`);
+        return mock;
+      }
+    }
     const msg = e instanceof Error ? e.message : String(e);
     const mock = buildMockGa4(range.startDate, range.endDate);
     mock.warnings.unshift(`GA4 live request failed: ${msg}. Showing sample data.`);
