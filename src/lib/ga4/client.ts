@@ -72,6 +72,36 @@ function isQuotaError(e: unknown): boolean {
   return /RESOURCE_EXHAUSTED|quota/i.test(msg);
 }
 
+/**
+ * Turn opaque Google auth failures into something actionable. The raw message
+ * for a dead refresh token is just "Getting metadata from plugin failed with
+ * error: invalid_grant", which says nothing about what to actually do.
+ *
+ * The usual cause is the OAuth consent screen still being in *Testing*
+ * publishing status: Google expires refresh tokens issued by a testing app
+ * after 7 days, so live data silently turns back into sample data a week
+ * after setup. Publishing the app stops it recurring.
+ */
+function explainAuthError(msg: string): string | null {
+  if (/invalid_grant/i.test(msg)) {
+    return 'GA4 OAuth refresh token is no longer valid (invalid_grant). '
+      + 'Most likely cause: the OAuth app is still in "Testing" publishing status, '
+      + 'and Google expires those refresh tokens after 7 days. '
+      + 'Fix: in Google Auth Platform → Audience, click "Publish app" to move it to Production, '
+      + 'then regenerate the token (npm run ga4:token) and update GA4_OAUTH_REFRESH_TOKEN in Vercel. '
+      + 'Other possible causes: access was revoked, or the Google account password changed.';
+  }
+  if (/invalid_client|unauthorized_client/i.test(msg)) {
+    return 'GA4 OAuth client rejected (invalid_client). Check that GA4_OAUTH_CLIENT_ID and '
+      + 'GA4_OAUTH_CLIENT_SECRET in Vercel exactly match the OAuth client in Google Cloud.';
+  }
+  if (/PERMISSION_DENIED|403/i.test(msg)) {
+    return 'GA4 denied access to this property (permission denied). Confirm the authorising Google '
+      + 'account still has at least Viewer access to GA4 property ' + (process.env.GA4_PROPERTY_ID || '(unset)') + '.';
+  }
+  return null;
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function getClient(): BetaAnalyticsDataClient {
@@ -327,6 +357,8 @@ export async function fetchGa4(range: Ga4Range): Promise<Ga4Bundle> {
     }
     const msg = e instanceof Error ? e.message : String(e);
     const mock = buildMockGa4(range.startDate, range.endDate);
+    const hint = explainAuthError(msg);
+    if (hint) mock.warnings.unshift(hint);
     mock.warnings.unshift(`GA4 live request failed: ${msg}. Showing sample data.`);
     return mock;
   }

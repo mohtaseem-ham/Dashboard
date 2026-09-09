@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start -p 3000",
     "lint": "next lint",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "ga4:token": "node scripts/get-ga4-token.mjs"
   },
   "dependencies": {
     "@google-analytics/data": "^4.12.1",
