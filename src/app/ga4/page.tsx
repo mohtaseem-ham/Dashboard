@@ -17,7 +17,7 @@ import {
   calculatePreviousPeriodGrowth,
 } from '@/lib/utils/format';
 import type { Ga4Bundle } from '@/lib/ga4/types';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, Download } from 'lucide-react';
 import { useSheetData } from '@/components/filters/DataContext';
 import { excludePaymentFailedOrders } from '@/lib/filters/paymentStatus';
 import { calcOrderKpis } from '@/lib/kpi/orders';
@@ -105,6 +105,58 @@ export default function Ga4Page() {
       country:      apply(data.data.country,      'country'),
     };
   }, [data, dimFilter]);
+
+  // Export the comparison table as a spreadsheet. Values are written as raw
+  // numbers (not formatted strings) and the delta column is a live Excel
+  // formula, so editing a figure recalculates the % change in place.
+  async function downloadComparisonExcel() {
+    if (!data?.data) return;
+    const XLSX = await import('xlsx');
+    const rows = buildComparisonRows(data.data, sheetKpis);
+    const curLabel = fmtRange(data.data.range);
+    const prvLabel = fmtRange(data.data.previousRange);
+
+    const unitOf = (f: Fmt) => (f === 'currency' ? 'AED' : f === 'pct' || f === 'pct2' ? '%' : 'count');
+
+    const aoa: (string | number | null)[][] = [
+      ['GA4 Comparison — Chattels & More'],
+      ['Generated', new Date().toLocaleString('en-GB')],
+      [],
+      ['Current period', curLabel],
+      ['Previous year', prvLabel],
+      [],
+      ['Metric', 'Unit', curLabel, prvLabel, 'Δ vs prev year', 'Source'],
+    ];
+    const headerRow = aoa.length;            // 1-indexed row of the header
+    for (const r of rows) {
+      aoa.push([
+        r.label,
+        unitOf(r.fmt),
+        Number.isFinite(r.cur) ? r.cur : null,
+        Number.isFinite(r.prev) ? r.prev : null,
+        null,                                 // filled with a formula below
+        r.hint ? 'Order DetailsV2 (sheet)' : 'GA4',
+      ]);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    // Delta column = live formula against the two value columns.
+    for (let i = 0; i < rows.length; i++) {
+      const excelRow = headerRow + 1 + i;
+      const addr = `E${excelRow}`;
+      ws[addr] = {
+        t: 'n',
+        f: `IFERROR((C${excelRow}-D${excelRow})/D${excelRow},"")`,
+        z: '0.0%',
+      };
+    }
+    ws['!cols'] = [{ wch: 20 }, { wch: 8 }, { wch: 22 }, { wch: 22 }, { wch: 16 }, { wch: 24 }];
+
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'GA4 Comparison');
+    const slug = (t: string) => t.replace(/\s+/g, '_').replace(/[^\w\-]/g, '');
+    XLSX.writeFile(wb, `ga4-comparison-${slug(curLabel)}.xlsx`);
+  }
 
   return (
     <PageShell title="Website Analytics (GA4)" subtitle="Live GA4 metrics — or sample data if credentials are not yet set up.">
@@ -216,7 +268,20 @@ export default function Ga4Page() {
               />
             </Grid>
 
-            <SectionTitle>Comparison table</SectionTitle>
+            <SectionTitle
+              right={
+                <button
+                  type="button"
+                  onClick={downloadComparisonExcel}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-2.5 py-1.5 text-xs font-medium text-ink-700 hover:bg-ink-50 hover:border-ink-300 transition-colors"
+                >
+                  <Download size={13} />
+                  Download Excel
+                </button>
+              }
+            >
+              Comparison table
+            </SectionTitle>
             <ComparisonTable
               currentLabel={fmtRange(data.data.range)}
               previousLabel={fmtRange(data.data.previousRange)}
