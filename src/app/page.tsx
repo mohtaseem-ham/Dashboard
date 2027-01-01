@@ -12,6 +12,7 @@ import { BulletChart } from '@/components/charts/BulletChart';
 import { FilterBar } from '@/components/filters/FilterBar';
 import { useFilteredData } from '@/hooks/useFilteredData';
 import { useFilters } from '@/components/filters/FilterContext';
+import { isDirectOnlyPeriod } from '@/lib/filters/yearPolicy';
 import {
   calcOrderKpis,
   dailySalesTrend,
@@ -28,6 +29,9 @@ import { formatAEDCurrency, formatNumber, formatPct, calculatePreviousPeriodGrow
 export default function ExecutiveSummaryPage() {
   const filtered = useFilteredData();
   const { filters } = useFilters();
+  // From 2027 onwards chat-sale targets don't exist — hide chat target +
+  // combined target cards for those periods.
+  const directOnly = isDirectOnlyPeriod(filters);
 
   return (
     <PageShell
@@ -97,10 +101,16 @@ export default function ExecutiveSummaryPage() {
             </Grid>
 
             <SectionTitle>Year-over-year</SectionTitle>
-            <Grid cols={2}>
-              <KpiCard label="Direct Sales YoY %" value={formatPct(targetKpis.yoyPct)} tone={targetKpis.yoyPct >= 0 ? 'success' : 'danger'} delta={targetKpis.yoyPct} deltaLabel="vs prev year" />
-              <KpiCard label="Chat Sales YoY %"   value={formatPct(chat.chatYoYPct)} tone={chat.chatYoYPct >= 0 ? 'success' : 'danger'} delta={chat.chatYoYPct} deltaLabel="vs prev year" />
-            </Grid>
+            {directOnly ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <KpiCard label="Direct Sales YoY %" value={formatPct(targetKpis.yoyPct)} tone={targetKpis.yoyPct >= 0 ? 'success' : 'danger'} delta={targetKpis.yoyPct} deltaLabel="vs prev year" />
+              </div>
+            ) : (
+              <Grid cols={2}>
+                <KpiCard label="Direct Sales YoY %" value={formatPct(targetKpis.yoyPct)} tone={targetKpis.yoyPct >= 0 ? 'success' : 'danger'} delta={targetKpis.yoyPct} deltaLabel="vs prev year" />
+                <KpiCard label="Chat Sales YoY %"   value={formatPct(chat.chatYoYPct)} tone={chat.chatYoYPct >= 0 ? 'success' : 'danger'} delta={chat.chatYoYPct} deltaLabel="vs prev year" />
+              </Grid>
+            )}
 
             {/* ───── Target gauges ───── */}
             <SectionTitle>Target achievement {filters.month || filters.dateFrom ? '(selected period)' : '(year to date)'}</SectionTitle>
@@ -109,20 +119,26 @@ export default function ExecutiveSummaryPage() {
               const combinedAchieved = targetKpis.totalAchieved + chat.chatAchieved;
               const combinedPct      = combinedTarget ? (combinedAchieved / combinedTarget) * 100 : 0;
               const combinedGap      = combinedTarget - combinedAchieved;
+
+              // 2027+ → Direct only. Show Direct gauge + Direct KPI cards only.
+              const gaugePct         = directOnly ? targetKpis.achievedPct : combinedPct;
+              const gaugeTitle       = directOnly ? 'Direct Target' : 'Combined Target (Direct + Chat)';
+              const gaugeTarget      = directOnly ? targetKpis.totalTarget    : combinedTarget;
+              const gaugeAchieved    = directOnly ? targetKpis.totalAchieved : combinedAchieved;
+
               return (
                 <>
-                  {/* Combined gauge only — Direct + Chat individual gauges removed per request */}
                   <div className="rounded-xl2 bg-white border-2 border-teal-500/40 shadow-card p-6 flex flex-col items-center justify-center max-w-md mx-auto">
-                    <div className="text-xs font-semibold text-teal-700 uppercase tracking-wider mb-3">Combined Target (Direct + Chat)</div>
-                    <GaugeChart percentage={combinedPct} centerSubtitle="achieved" size={200} />
+                    <div className="text-xs font-semibold text-teal-700 uppercase tracking-wider mb-3">{gaugeTitle}</div>
+                    <GaugeChart percentage={gaugePct} centerSubtitle="achieved" size={200} />
                     <div className="mt-4 grid grid-cols-2 gap-6 w-full">
                       <div className="text-center">
                         <div className="text-[11px] uppercase text-ink-400 font-medium">Target</div>
-                        <div className="text-base font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(combinedTarget)}</div>
+                        <div className="text-base font-semibold text-ink-900 tabular-nums">{formatAEDCurrency(gaugeTarget)}</div>
                       </div>
                       <div className="text-center">
                         <div className="text-[11px] uppercase text-ink-400 font-medium">Achieved</div>
-                        <div className="text-base font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(combinedAchieved)}</div>
+                        <div className="text-base font-semibold text-teal-700 tabular-nums">{formatAEDCurrency(gaugeAchieved)}</div>
                       </div>
                     </div>
                   </div>
@@ -132,14 +148,18 @@ export default function ExecutiveSummaryPage() {
                     <KpiCard label="Direct Achieved"   value={formatAEDCurrency(targetKpis.totalAchieved)} tone="teal" />
                     <KpiCard label="Direct Achieved %" value={formatPct(targetKpis.achievedPct)} tone={targetKpis.achievedPct >= 100 ? 'success' : targetKpis.achievedPct >= 80 ? 'warn' : 'danger'} />
                     <KpiCard label="Direct Target Gap" value={formatAEDCurrency(targetKpis.gap)} tone={targetKpis.gap <= 0 ? 'success' : 'danger'} />
-                    <KpiCard label="Chat Target"       value={formatAEDCurrency(chat.chatTarget)} />
-                    <KpiCard label="Chat Achieved"     value={formatAEDCurrency(chat.chatAchieved)} tone="teal" />
-                    <KpiCard label="Chat Achieved %"   value={formatPct(chat.chatTargetAchievedPct)} tone={chat.chatTargetAchievedPct >= 100 ? 'success' : chat.chatTargetAchievedPct >= 80 ? 'warn' : 'danger'} />
-                    <KpiCard label="Chat Target Gap"   value={formatAEDCurrency(chat.chatTargetGap)} tone={chat.chatTargetGap <= 0 ? 'success' : 'danger'} />
-                    <KpiCard label="Combined Target"     value={formatAEDCurrency(combinedTarget)} />
-                    <KpiCard label="Combined Achieved"   value={formatAEDCurrency(combinedAchieved)} tone="teal" />
-                    <KpiCard label="Combined Achieved %" value={formatPct(combinedPct)} tone={combinedPct >= 100 ? 'success' : combinedPct >= 80 ? 'warn' : 'danger'} />
-                    <KpiCard label="Combined Target Gap" value={formatAEDCurrency(combinedGap)} tone={combinedGap <= 0 ? 'success' : 'danger'} />
+                    {!directOnly && (
+                      <>
+                        <KpiCard label="Chat Target"       value={formatAEDCurrency(chat.chatTarget)} />
+                        <KpiCard label="Chat Achieved"     value={formatAEDCurrency(chat.chatAchieved)} tone="teal" />
+                        <KpiCard label="Chat Achieved %"   value={formatPct(chat.chatTargetAchievedPct)} tone={chat.chatTargetAchievedPct >= 100 ? 'success' : chat.chatTargetAchievedPct >= 80 ? 'warn' : 'danger'} />
+                        <KpiCard label="Chat Target Gap"   value={formatAEDCurrency(chat.chatTargetGap)} tone={chat.chatTargetGap <= 0 ? 'success' : 'danger'} />
+                        <KpiCard label="Combined Target"     value={formatAEDCurrency(combinedTarget)} />
+                        <KpiCard label="Combined Achieved"   value={formatAEDCurrency(combinedAchieved)} tone="teal" />
+                        <KpiCard label="Combined Achieved %" value={formatPct(combinedPct)} tone={combinedPct >= 100 ? 'success' : combinedPct >= 80 ? 'warn' : 'danger'} />
+                        <KpiCard label="Combined Target Gap" value={formatAEDCurrency(combinedGap)} tone={combinedGap <= 0 ? 'success' : 'danger'} />
+                      </>
+                    )}
                   </div>
                 </>
               );
@@ -182,7 +202,7 @@ export default function ExecutiveSummaryPage() {
               </ChartCard>
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
+            <div className={`grid grid-cols-1 ${directOnly ? '' : 'xl:grid-cols-2'} gap-4 mt-4`}>
               <ChartCard
                 title="Direct Target vs Achieved"
                 subtitle="Bar = achieved · solid mark = target · gold mark = prev year"
@@ -198,34 +218,38 @@ export default function ExecutiveSummaryPage() {
                   }))}
                 />
               </ChartCard>
-              <ChartCard
-                title="Chat Target vs Achieved"
-                subtitle="Bar = achieved · solid mark = target"
-                height={Math.max(280, chatTargetTrend.length * 56 + 40)}
-              >
-                <BulletChart
-                  rows={chatTargetTrend.map((r) => ({
-                    label: r.key,
-                    monthMode: true,
-                    target: r.target,
-                    achieved: r.achieved,
-                  }))}
-                />
-              </ChartCard>
+              {!directOnly && (
+                <ChartCard
+                  title="Chat Target vs Achieved"
+                  subtitle="Bar = achieved · solid mark = target"
+                  height={Math.max(280, chatTargetTrend.length * 56 + 40)}
+                >
+                  <BulletChart
+                    rows={chatTargetTrend.map((r) => ({
+                      label: r.key,
+                      monthMode: true,
+                      target: r.target,
+                      achieved: r.achieved,
+                    }))}
+                  />
+                </ChartCard>
+              )}
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 mt-4">
-              <ChartCard title="Chat Sales Trend" subtitle="Monthly chat revenue + converted leads">
-                <GroupedBarChart
-                  data={chatTrend}
-                  xKey="key"
-                  monthMode
-                  series={[
-                    { key: 'sales', label: 'Chat Sales (AED)', type: 'currency' },
-                    { key: 'converted', label: 'Converted', type: 'number' },
-                  ]}
-                />
-              </ChartCard>
+            <div className={`grid grid-cols-1 ${directOnly ? '' : 'xl:grid-cols-2'} gap-4 mt-4`}>
+              {!directOnly && (
+                <ChartCard title="Chat Sales Trend" subtitle="Monthly chat revenue + converted leads">
+                  <GroupedBarChart
+                    data={chatTrend}
+                    xKey="key"
+                    monthMode
+                    series={[
+                      { key: 'sales', label: 'Chat Sales (AED)', type: 'currency' },
+                      { key: 'converted', label: 'Converted', type: 'number' },
+                    ]}
+                  />
+                </ChartCard>
+              )}
               <ChartCard title="Monthly Direct Sales Trend" subtitle="Sheet-level achievement vs target">
                 <GroupedBarChart
                   data={targetTrend}
