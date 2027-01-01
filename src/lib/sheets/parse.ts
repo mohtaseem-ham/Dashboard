@@ -171,26 +171,51 @@ export function enrichOrdersWithAttribution(orders: OrderRow[], items: OrderItem
 // ----------------------------------------------------------------
 // Direct Target 2026
 // ----------------------------------------------------------------
-export function parseTargets(grid: Grid): TargetRow[] {
+/**
+ * Parse a "Direct Target YYYY" tab into TargetRow[].
+ *
+ * @param grid      Raw cell grid from the sheet.
+ * @param hintYear  Year taken from the tab name (e.g. 2027 for "Direct Target 2027").
+ *                  Used as a fallback when a row has a bare month label ("Jan") and
+ *                  no explicit Year column, so the row gets the right monthKey.
+ */
+export function parseTargets(grid: Grid, hintYear?: number): TargetRow[] {
   if (!grid || grid.length < 2) return [];
   const idx = indexHeaders(grid[0]);
   const rows: TargetRow[] = [];
+
+  // Discover any "Previous Year Achieved(YYYY)" style header dynamically so
+  // every yearly tab picks up its own prior-year column without code edits.
+  let prevYearHeader: string | null = null;
+  for (const key of idx.keys()) {
+    if (key.startsWith('previous year achieved')) {
+      prevYearHeader = key;
+      break;
+    }
+  }
+
   for (let i = 1; i < grid.length; i++) {
     const row = grid[i];
     if (!row || isRowEmpty(row)) continue;
     const monthRaw = normalizeText(cell(row, idx, 'Month'));
     if (!monthRaw) continue;
-    const yearVal = parseNumber(cell(row, idx, 'Year'));
+    // Prefer the tab-name year (hintYear) over an in-sheet Year column —
+    // the tab name is unambiguous, while the Year column is often the
+    // comparison/previous year in a YoY sheet. Fall back to the column
+    // only if we don't have a hint.
+    const yearVal = hintYear ?? parseNumber(cell(row, idx, 'Year'));
     // Accept plain "Target"/"Achieved" OR year-suffixed variants like "Target 2026"
     const target = parseCurrency(
-      cell(row, idx, 'Target', 'Target 2026', 'Target 2025', 'Target 2027')
+      cell(row, idx, 'Target', 'Target 2026', 'Target 2025', 'Target 2027', 'Target 2028')
     );
     const achieved = parseCurrency(
-      cell(row, idx, 'Achieved', 'Achieved 2026', 'Achieved 2025', 'Achieved 2027')
+      cell(row, idx, 'Achieved', 'Achieved 2026', 'Achieved 2025', 'Achieved 2027', 'Achieved 2028')
     );
-    const previousYearAchieved = parseCurrency(
-      cell(row, idx, 'Previous Year Achieved(2025)', 'Previous Year Achieved', 'Previous Year Achieved (2025)', 'Achieved 2025')
-    );
+    const previousYearAchieved = prevYearHeader
+      ? parseCurrency(row[idx.get(prevYearHeader)!])
+      : parseCurrency(
+          cell(row, idx, 'Previous Year Achieved(2025)', 'Previous Year Achieved(2026)', 'Previous Year Achieved', 'Previous Year Achieved (2025)', 'Previous Year Achieved (2026)', 'Achieved 2025', 'Achieved 2026')
+        );
     const yoy = parseNumber(cell(row, idx, 'YoY %'));
     const pct = parseNumber(cell(row, idx, 'Achieved %'));
 
@@ -214,7 +239,7 @@ export function parseTargets(grid: Grid): TargetRow[] {
       achievedPct: pct,
     });
   }
-  return inferYearsFromContext(rows);
+  return inferYearsFromContext(rows, hintYear);
 }
 
 // ----------------------------------------------------------------
@@ -369,16 +394,25 @@ export function parseMissedChats(grid: Grid): MissedChatRow[] {
  * present in the sheet. If NO row has a year, default to the current calendar
  * year so the chart still renders + sorts correctly.
  */
-function inferYearsFromContext<T extends { monthKey: string; month: string }>(rows: T[]): T[] {
-  const years = new Set<number>();
-  for (const r of rows) {
-    const m = r.monthKey.match(/^(\d{4})-\d{2}$/);
-    if (m) years.add(+m[1]);
+function inferYearsFromContext<T extends { monthKey: string; month: string }>(
+  rows: T[],
+  hintYear?: number
+): T[] {
+  // If the caller tells us which year this tab is (e.g. "Direct Target 2027"),
+  // always honor that hint for bare-month rows — more reliable than guessing
+  // from sibling rows.
+  let assumed = hintYear ?? 0;
+  if (!assumed) {
+    const years = new Set<number>();
+    for (const r of rows) {
+      const m = r.monthKey.match(/^(\d{4})-\d{2}$/);
+      if (m) years.add(+m[1]);
+    }
+    assumed = Math.max(...Array.from(years), 0);
+    if (!assumed) assumed = new Date().getFullYear();
   }
-  let assumed = Math.max(...Array.from(years), 0);
-  if (!assumed) assumed = new Date().getFullYear();
 
-  // We want each bare-month row to inherit the most recent year in the sheet.
+  // We want each bare-month row to inherit the hinted year.
   return rows.map((r) => {
     if (/^\d{4}-\d{2}$/.test(r.monthKey)) return r;
     // monthLabelToKey returned something other than YYYY-MM (e.g., just "Jan" or the raw label)
