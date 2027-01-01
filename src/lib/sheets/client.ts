@@ -26,6 +26,10 @@ const DEFAULT_TABS = {
   missedChats: 'Missed Chats',
 };
 
+// Pattern used to auto-discover "Direct Target YYYY" tabs in the spreadsheet.
+// e.g., "Direct Target 2026", "Direct Target 2027", "Direct Target 2028" …
+const DIRECT_TARGET_TAB_RE = /^Direct Target (\d{4})$/i;
+
 function getTabs() {
   return {
     orderDump: process.env.SHEET_TAB_ORDER_DUMP || DEFAULT_TABS.orderDump,
@@ -36,6 +40,27 @@ function getTabs() {
     chatTarget: process.env.SHEET_TAB_CHAT_TARGET || DEFAULT_TABS.chatTarget,
     missedChats: process.env.SHEET_TAB_MISSED_CHATS || DEFAULT_TABS.missedChats,
   };
+}
+
+/**
+ * List every tab in the spreadsheet so we can auto-discover year-specific
+ * target tabs (Direct Target 2026, Direct Target 2027, …).
+ */
+async function listAllTabNames(
+  sheets: sheets_v4.Sheets,
+  spreadsheetId: string
+): Promise<string[]> {
+  try {
+    const res = await sheets.spreadsheets.get({
+      spreadsheetId,
+      fields: 'sheets.properties.title',
+    });
+    return (res.data.sheets ?? [])
+      .map((s) => s.properties?.title || '')
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
 }
 
 function getSheetId(): string {
@@ -86,15 +111,33 @@ export async function fetchAllSheets(): Promise<SheetsBundle> {
   const tabs = getTabs();
   const warnings: string[] = [];
 
-  // Pull tabs in parallel
+  // --- Discover every "Direct Target YYYY" tab currently in the spreadsheet ---
+  // so that when the user filters by 2026 they see 2026 targets, 2027 → 2027, etc.
+  // Falls back to the single configured target tab if discovery fails or finds nothing.
+  const allTabNames = await listAllTabNames(sheets, sheetId);
+  let directTargetTabs: { name: string; year: number }[] = [];
+  for (const name of allTabNames) {
+    const m = name.match(DIRECT_TARGET_TAB_RE);
+    if (m) directTargetTabs.push({ name, year: Number(m[1]) });
+  }
+  directTargetTabs.sort((a, b) => a.year - b.year);
+  if (directTargetTabs.length === 0) {
+    // Fallback: honor the configured target tab env / default
+    directTargetTabs = [{
+      name: tabs.target,
+      year: Number((tabs.target.match(/(\d{4})/) || [])[1]) || new Date().getFullYear(),
+    }];
+  }
+
+  // Pull tabs in parallel — orders, chat, + every discovered Direct Target tab
   const results = await Promise.allSettled([
     fetchTab(sheets, sheetId, `${tabs.orderDump}`),
     fetchTab(sheets, sheetId, `${tabs.ordersV2}`),
-    fetchTab(sheets, sheetId, `${tabs.target}`),
     fetchTab(sheets, sheetId, `${tabs.chatSale}`),
     fetchTab(sheets, sheetId, `${tabs.totalChats}`),
     fetchTab(sheets, sheetId, `${tabs.chatTarget}`),
     fetchTab(sheets, sheetId, `${tabs.missedChats}`),
+    ...directTargetTabs.map(({ name }) => fetchTab(sheets, sheetId, name)),
   ]);
 
   const valueOr = <T,>(r: PromiseSettledResult<(string | number | null)[][]>, label: string, fallback: T): (string|number|null)[][] | T => {
@@ -105,11 +148,20 @@ export async function fetchAllSheets(): Promise<SheetsBundle> {
 
   const orderItems = parseOrderItems(valueOr(results[0], tabs.orderDump, []) as (string|number|null)[][]);
   const ordersRaw  = parseOrders(valueOr(results[1], tabs.ordersV2, []) as (string|number|null)[][]);
-  const targets    = parseTargets(valueOr(results[2], tabs.target, []) as (string|number|null)[][]);
-  const chatSales  = parseChatSales(valueOr(results[3], tabs.chatSale, []) as (string|number|null)[][]);
-  const totalChats = parseTotalChats(valueOr(results[4], tabs.totalChats, []) as (string|number|null)[][]);
-  const chatTargets= parseChatTargets(valueOr(results[5], tabs.chatTarget, []) as (string|number|null)[][]);
-  const missedChats= parseMissedChats(valueOr(results[6], tabs.missedChats, []) as (string|number|null)[][]);
+  const chatSales  = parseChatSales(valueOr(results[2], tabs.chatSale, []) as (string|number|null)[][]);
+  const totalChats = parseTotalChats(valueOr(results[3], tabs.totalChats, []) as (string|number|null)[][]);
+  const chatTargets= parseChatTargets(valueOr(results[4], tabs.chatTarget, []) as (string|number|null)[][]);
+  const missedChats= parseMissedChats(valueOr(results[5], tabs.missedChats, []) as (string|number|null)[][]);
+
+  // Parse each year's target tab and concat. Pass the year from the tab name as
+  // a hint so bare "Jan/Feb/Mar" rows get the right YYYY-MM monthKey.
+  let targets: ReturnType<typeof parseTargets> = [];
+  for (let i = 0; i < directTargetTabs.length; i++) {
+    const { name, year } = directTargetTabs[i];
+    const raw = valueOr(results[6 + i], name, []) as (string|number|null)[][];
+    const rows = parseTargets(raw, year);
+    targets = targets.concat(rows);
+  }
 
   const orders = enrichOrdersWithAttribution(ordersRaw, orderItems);
 
